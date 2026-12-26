@@ -41,7 +41,7 @@ Pilih peran Dosen, Mahasiswa, atau Admin dari menu utama. Data yang digunakan be
 ### Mahasiswa
 
 - Masuk ke dashboard menggunakan NIM dan PIN.
-- Melihat tagihan dan instruksi transfer, lalu mengirim nomor referensi transaksi untuk diverifikasi.
+- Melihat tagihan dan instruksi transfer, lalu mengirim nomor referensi transaksi (teks, tanpa unggah berkas) untuk diverifikasi.
 - Memantau status pengajuan pembayaran dan mengirim ulang setelah penolakan disertai alasan.
 - Mengikuti ujian dengan token jika pembayaran telah lunas dan ujian tersedia.
 - Melihat riwayat ujian; nilai akhir ditampilkan setelah semua esai selesai dikoreksi.
@@ -49,7 +49,8 @@ Pilih peran Dosen, Mahasiswa, atau Admin dari menu utama. Data yang digunakan be
 
 ### Admin
 
-- Menambah tagihan mahasiswa dengan NIM 10 digit dan instruksi pembayaran.
+- Menambah tagihan mahasiswa dengan NIM 10 digit, nominal positif, dan instruksi pembayaran.
+- Mengubah tagihan berstatus BELUM atau DITOLAK; membatalkan hanya tagihan BELUM yang belum memiliki pengajuan.
 - Memeriksa pengajuan referensi transaksi yang menunggu, lalu menyetujui atau menolak dengan alasan.
 - Mengelola akun Dosen serta memantau dan mengekspor rekap nilai.
 - Mengubah PIN Admin melalui panel administrasi.
@@ -59,6 +60,7 @@ Pilih peran Dosen, Mahasiswa, atau Admin dari menu utama. Data yang digunakan be
 - Token ujian baru harus terdiri dari 6–10 huruf atau angka.
 - Bobot soal harus bilangan bulat dari 1 sampai 100.
 - NIM untuk tagihan baru harus tepat 10 angka. Data mahasiswa lama tetap tersimpan dan dapat digunakan.
+- Nominal tagihan harus bilangan bulat lebih besar dari 0. Pengajuan menyimpan waktu pengiriman dan waktu keputusan Admin; alasan penolakan wajib diisi.
 - Soal dan urutan pilihan ganda diacak untuk sesi ujian. Jawaban tetap dinilai berdasarkan kunci aslinya.
 - Hasil esai berstatus menunggu koreksi sampai dosen menyelesaikan penilaian.
 
@@ -75,6 +77,7 @@ api/
   index.py            Adapter untuk deployment fungsi serverless Python
 tests/
   test_f1_f3_web.py   Tes regresi API
+  test_payment_flow.py Tes alur pembayaran konsol
 ```
 
 ## Data
@@ -103,7 +106,7 @@ Jangan gunakan PIN awal atau data contoh pada deployment yang dapat diakses publ
 Dari folder proyek:
 
 ```powershell
-python -m unittest tests.test_f1_f3_web
+python -m unittest discover -s tests
 ```
 
 Tes menggunakan direktori sementara untuk data uji, bukan berkas CSV utama proyek.

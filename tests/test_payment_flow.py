@@ -73,11 +73,16 @@ class PaymentFlowTests(unittest.TestCase):
         with patch("builtins.input", return_value="TRX-0001"):
             cbt_ai.konfirmasi_pembayaran("1234567890")
 
+        with patch("builtins.input", side_effect=["1234567890", "DITOLAK", "  "]):
+            self.assertFalse(cbt_ai.verifikasi_pembayaran())
+        self.assertEqual(cbt_ai.muat_pembayaran()["1234567890"]["status"], "MENUNGGU")
+
         with patch("builtins.input", side_effect=["1234567890", "DITOLAK", "Bukti buram"]):
             self.assertTrue(cbt_ai.verifikasi_pembayaran())
         rejected = cbt_ai.muat_pembayaran()["1234567890"]
         self.assertEqual(rejected["status"], "DITOLAK")
         self.assertEqual(rejected["alasan_tolak"], "Bukti buram")
+        self.assertTrue(rejected["waktu_pengajuan"])
         self.assertTrue(rejected["waktu_konfirmasi"])
 
         with patch("builtins.input", return_value="TRX-0002"):
@@ -87,6 +92,7 @@ class PaymentFlowTests(unittest.TestCase):
         approved = cbt_ai.muat_pembayaran()["1234567890"]
         self.assertEqual(approved["status"], "LUNAS")
         self.assertEqual(approved["alasan_tolak"], "")
+        self.assertTrue(approved["waktu_pengajuan"])
         self.assertTrue(approved["waktu_konfirmasi"])
 
     def test_exam_eligibility_has_clear_message_for_each_state(self):
@@ -119,6 +125,36 @@ class PaymentFlowTests(unittest.TestCase):
 
         self.assertEqual(izin_diperiksa, ["1234567890"])
         proses_login.assert_not_called()
+
+    def test_student_payment_menu_shows_instructions_and_rejection_reason(self):
+        self.add_student(status="DITOLAK")
+        payments = cbt_ai.muat_pembayaran()
+        payments["1234567890"]["alasan_tolak"] = "Nominal transfer kurang."
+        cbt_ai.simpan_pembayaran(payments)
+
+        with patch("builtins.input", side_effect=["2", "1234567890", "n", "4"]):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                cbt_ai.menu_mahasiswa()
+
+        self.assertIn("Instruksi pembayaran: Transfer ke rekening kampus.", output.getvalue())
+        self.assertIn("Alasan penolakan: Nominal transfer kurang.", output.getvalue())
+
+    def test_admin_can_edit_and_cancel_an_unsubmitted_invoice(self):
+        self.add_student()
+        with patch(
+            "builtins.input",
+            side_effect=["1234567890", "1", "Nama Baru", "75000", "Instruksi baru"],
+        ):
+            self.assertTrue(cbt_ai.kelola_tagihan())
+        edited = cbt_ai.muat_pembayaran()["1234567890"]
+        self.assertEqual(edited["nama"], "Nama Baru")
+        self.assertEqual(edited["nominal"], "75000")
+        self.assertEqual(edited["instruksi_pembayaran"], "Instruksi baru")
+
+        with patch("builtins.input", side_effect=["1234567890", "2", "y"]):
+            self.assertTrue(cbt_ai.kelola_tagihan())
+        self.assertEqual(cbt_ai.muat_pembayaran(), {})
 
 
 if __name__ == "__main__":

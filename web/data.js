@@ -137,6 +137,7 @@
     adminAttempts: 0,
     adminPinInput: "",
     adminTab: "pembayaran",
+    editingPaymentNim: null,
     mhsNim: null,
     mhsLoginAttempts: 0,
     mhsTab: "ujian",
@@ -903,7 +904,7 @@
                 </div>`
               : `<form id="form-kirim-bukti" class="toolbar" style="margin-top:12px;margin-bottom:0;">
                 <div class="toolbar-group" style="flex:1;">
-                  <input type="text" id="input-kode-bukti" placeholder="Nomor referensi transaksi / kode bukti" value="${escapeHtml(bayar.status === "DITOLAK" ? bayar.kode_bukti || "" : "")}" style="max-width:320px;" required />
+                  <input type="text" id="input-kode-bukti" placeholder="Nomor referensi transaksi" value="${escapeHtml(bayar.status === "DITOLAK" ? bayar.kode_bukti || "" : "")}" style="max-width:320px;" required />
                   <button type="submit" class="btn btn-outline btn-sm">${bayar.status === "DITOLAK" ? "Kirim Ulang Pengajuan" : "Kirim untuk Verifikasi"}</button>
                 </div>
                 ${bayar.status === "DITOLAK" ? `<span class="card-subtitle">Pengajuan sebelumnya ditolak: <strong>${escapeHtml(bayar.alasan_tolak || "Periksa kembali pembayaran Anda.")}</strong>. Perbaiki referensi jika perlu, lalu kirim ulang.</span>` : `<span class="card-subtitle">Masukkan nomor referensi dari transaksi yang sudah dibayar. Status akan berubah menjadi MENUNGGU VERIFIKASI.</span>`}
@@ -1245,14 +1246,30 @@
               <th>Referensi Transaksi</th>
               <th>Status</th>
               <th>Diajukan</th>
-              <th>Konfirmasi</th>
+              <th>Keputusan Admin</th>
               <th>Aksi</th>
             </tr>
           </thead>
           <tbody>
             ${pembayaranUrut
-              .map(
-                (p) => `
+              .map((p) => {
+                const statusActions = p.status === "LUNAS"
+                  ? `<span class="card-subtitle">Terverifikasi</span>`
+                  : p.status === "MENUNGGU" && p.kode_bukti
+                    ? `<button class="btn btn-gold btn-sm" data-konfirmasi-bayar="${escapeHtml(p.nim)}">Setujui Pembayaran</button>
+                       <button class="btn btn-outline btn-sm" data-tolak-bayar="${escapeHtml(p.nim)}">Tolak Pengajuan</button>`
+                    : p.status === "MENUNGGU"
+                      ? `<span class="card-subtitle">Pengajuan tanpa referensi; minta mahasiswa mengirim ulang.</span>`
+                      : p.status === "DITOLAK"
+                        ? `<span class="card-subtitle">Ditolak${p.alasan_tolak ? ` (${escapeHtml(p.alasan_tolak)})` : ""}</span>`
+                        : `<span class="card-subtitle">Menunggu pengajuan mahasiswa</span>`;
+                const invoiceActions = ["BELUM", "DITOLAK"].includes(p.status)
+                  ? `<button class="btn btn-outline btn-sm" data-edit-tagihan="${escapeHtml(p.nim)}">Ubah Tagihan</button>`
+                  : "";
+                const cancelAction = p.status === "BELUM" && !p.kode_bukti
+                  ? `<button class="btn btn-outline btn-sm" data-batal-tagihan="${escapeHtml(p.nim)}">Batalkan Tagihan</button>`
+                  : "";
+                return `
               <tr>
                 <td><strong>${escapeHtml(p.nim)}</strong></td>
                 <td>${escapeHtml(p.nama)}</td>
@@ -1262,22 +1279,9 @@
                 <td>${badgeStatus(p.status)}</td>
                 <td>${escapeHtml(p.waktu_pengajuan || "-")}</td>
                 <td>${escapeHtml(p.waktu_konfirmasi || "-")}</td>
-                <td>
-                  ${
-                    p.status === "LUNAS"
-                      ? `<span class="card-subtitle">Terverifikasi</span>`
-                      : p.status === "MENUNGGU" && p.kode_bukti
-                        ? `<button class="btn btn-gold btn-sm" data-konfirmasi-bayar="${escapeHtml(p.nim)}">Setujui Pembayaran</button>
-                           <button class="btn btn-outline btn-sm" data-tolak-bayar="${escapeHtml(p.nim)}">Tolak Bukti</button>`
-                        : p.status === "MENUNGGU"
-                          ? `<span class="card-subtitle">Pengajuan tanpa referensi; minta mahasiswa mengirim ulang.</span>`
-                        : p.status === "DITOLAK"
-                          ? `<span class="card-subtitle">Ditolak${p.alasan_tolak ? ` (${escapeHtml(p.alasan_tolak)})` : ""}</span>`
-                          : `<span class="card-subtitle">Menunggu pengajuan mahasiswa</span>`
-                  }
-                </td>
-              </tr>`
-              )
+                <td><div style="display:flex;flex-wrap:wrap;gap:6px;min-width:190px;">${statusActions}${invoiceActions}${cancelAction}</div></td>
+              </tr>`;
+              })
               .join("")}
           </tbody>
         </table>
@@ -1874,7 +1878,7 @@
     if (app.liveServer) {
       try {
         await apiRequest("POST", "/api/pembayaran/bukti", { nim: app.mhsNim, kode_bukti });
-        toast("Kode bukti disimpan. Menunggu konfirmasi Admin.");
+        toast("Nomor referensi dikirim. Menunggu konfirmasi Admin.");
         renderMahasiswa();
       } catch (err) {
         toast(err.message, true);
@@ -1890,7 +1894,7 @@
       bayar.waktu_konfirmasi = "";
       bayar.alasan_tolak = "";
       saveLocalState();
-      toast("Kode bukti disimpan. Menunggu konfirmasi Admin.");
+      toast("Nomor referensi dikirim. Menunggu konfirmasi Admin.");
       renderMahasiswa();
     }
   }
@@ -2158,7 +2162,6 @@
     }
 
     item.status = "LUNAS";
-    item.waktu_pengajuan = "";
     item.waktu_konfirmasi = nowTimestamp();
     saveLocalState();
     toast(`Pembayaran ${item.nama} dikonfirmasi LUNAS.`);
@@ -2185,7 +2188,7 @@
           status: "DITOLAK",
           alasan_tolak,
         });
-        toast(`Bukti pembayaran ${item.nama} ditolak. Mahasiswa dapat mengirim ulang.`);
+        toast(`Pengajuan pembayaran ${item.nama} ditolak. Mahasiswa dapat mengirim ulang.`);
         renderAdmin();
       } catch (err) {
         toast(err.message, true);
@@ -2194,11 +2197,10 @@
     }
 
     item.status = "DITOLAK";
-    item.waktu_pengajuan = "";
-    item.waktu_konfirmasi = "";
+    item.waktu_konfirmasi = nowTimestamp();
     item.alasan_tolak = alasan_tolak;
     saveLocalState();
-    toast(`Bukti pembayaran ${item.nama} ditolak. Mahasiswa dapat mengirim ulang.`);
+    toast(`Pengajuan pembayaran ${item.nama} ditolak. Mahasiswa dapat mengirim ulang.`);
     renderAdmin();
   }
 
@@ -2299,28 +2301,48 @@
     }
   }
 
-  async function handleTambahTagihan(e) {
-    e.preventDefault();
-    const nim = $("admin-bayar-nim").value.trim();
-    const nama = $("admin-bayar-nama").value.trim();
-    const nominal = String(Math.max(0, Number($("admin-bayar-nominal").value || 0)));
-    const instruksi_pembayaran = $("admin-bayar-instruksi").value.trim();
+  function resetFormTagihan() {
+    $("form-tambah-tagihan").reset();
+    $("admin-bayar-nominal").value = "50000";
+    $("admin-bayar-nim").readOnly = false;
+    $("admin-tagihan-form-title").textContent = "Tambah Tagihan Mahasiswa";
+    $("btn-simpan-tagihan").textContent = "+ Tambah Tagihan";
+    $("btn-batal-edit-tagihan").classList.add("hidden");
+    app.editingPaymentNim = null;
+  }
 
-    if (!/^[0-9]{10}$/.test(nim)) {
-      toast("NIM harus terdiri dari tepat 10 angka.", true);
+  function mulaiEditTagihan(nim) {
+    const item = app.state.pembayaran.find((p) => p.nim === nim);
+    if (!item || !["BELUM", "DITOLAK"].includes(item.status)) {
+      toast("Tagihan ini tidak dapat diubah pada status sekarang.", true);
       return;
     }
-    if (!instruksi_pembayaran) {
-      toast("Instruksi pembayaran wajib diisi.", true);
+    app.editingPaymentNim = nim;
+    $("admin-bayar-nim").value = item.nim;
+    $("admin-bayar-nim").readOnly = true;
+    $("admin-bayar-nama").value = item.nama;
+    $("admin-bayar-nominal").value = item.nominal;
+    $("admin-bayar-instruksi").value = item.instruksi_pembayaran || "";
+    $("admin-tagihan-form-title").textContent = `Ubah Tagihan ${nim}`;
+    $("btn-simpan-tagihan").textContent = "Simpan Perubahan";
+    $("btn-batal-edit-tagihan").classList.remove("hidden");
+    $("form-tambah-tagihan").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  async function handleBatalkanTagihan(nim) {
+    const item = app.state.pembayaran.find((p) => p.nim === nim);
+    if (!item || item.status !== "BELUM" || item.kode_bukti) {
+      toast("Tagihan hanya dapat dibatalkan sebelum mahasiswa mengajukan pembayaran.", true);
       return;
     }
+    const yakin = await tanya(`Batalkan tagihan ${item.nama} (${nim})? Mahasiswa tidak akan dapat masuk dengan NIM ini.`);
+    if (!yakin) return;
 
     if (app.liveServer) {
       try {
-        await apiRequest("POST", "/api/pembayaran", { nim, nama, nominal, instruksi_pembayaran });
-        $("form-tambah-tagihan").reset();
-        $("admin-bayar-nominal").value = "50000";
-        toast(`Tagihan untuk ${nama} ditambahkan.`);
+        await apiRequest("POST", "/api/pembayaran/batal", { nim });
+        if (app.editingPaymentNim === nim) resetFormTagihan();
+        toast(`Tagihan ${nim} dibatalkan.`);
         renderAdmin();
       } catch (err) {
         toast(err.message, true);
@@ -2328,24 +2350,95 @@
       return;
     }
 
-    if (app.state.pembayaran.some((p) => p.nim === nim)) {
-      toast("NIM sudah terdaftar.", true);
+    app.state.pembayaran = app.state.pembayaran.filter((p) => p.nim !== nim);
+    saveLocalState();
+    if (app.editingPaymentNim === nim) resetFormTagihan();
+    toast(`Tagihan ${nim} dibatalkan.`);
+    renderAdmin();
+  }
+
+  async function handleTambahTagihan(e) {
+    e.preventDefault();
+    const nim = $("admin-bayar-nim").value.trim();
+    const nama = $("admin-bayar-nama").value.trim();
+    const nominalValue = Number($("admin-bayar-nominal").value);
+    const instruksi_pembayaran = $("admin-bayar-instruksi").value.trim();
+    const editingNim = app.editingPaymentNim;
+
+    if (!/^[0-9]{10}$/.test(nim)) {
+      toast("NIM harus terdiri dari tepat 10 angka.", true);
       return;
     }
-    app.state.pembayaran.push({
-      nim,
-      nama,
-      nominal,
-      instruksi_pembayaran,
-      kode_bukti: "",
-      status: "BELUM",
-      waktu_pengajuan: "",
-      waktu_konfirmasi: "",
-      alasan_tolak: "",
-    });
-    saveLocalState();
-    $("form-tambah-tagihan").reset();
-    $("admin-bayar-nominal").value = "50000";
+    if (!nama || !instruksi_pembayaran) {
+      toast("Nama dan instruksi pembayaran wajib diisi.", true);
+      return;
+    }
+    if (!Number.isSafeInteger(nominalValue) || nominalValue <= 0) {
+      toast("Nominal harus berupa bilangan bulat lebih besar dari 0.", true);
+      return;
+    }
+    const nominal = String(nominalValue);
+
+    if (editingNim) {
+      if (nim !== editingNim) {
+        toast("NIM tagihan yang sedang diubah tidak boleh diganti.", true);
+        return;
+      }
+      if (app.liveServer) {
+        try {
+          await apiRequest("POST", "/api/pembayaran/ubah", {
+            nim,
+            nama,
+            nominal,
+            instruksi_pembayaran,
+          });
+        } catch (err) {
+          toast(err.message, true);
+          return;
+        }
+      } else {
+        const item = app.state.pembayaran.find((p) => p.nim === nim);
+        if (!item || !["BELUM", "DITOLAK"].includes(item.status)) {
+          toast("Tagihan ini tidak dapat diubah pada status sekarang.", true);
+          return;
+        }
+        item.nama = nama;
+        item.nominal = nominal;
+        item.instruksi_pembayaran = instruksi_pembayaran;
+        saveLocalState();
+      }
+      resetFormTagihan();
+      toast(`Tagihan ${nim} berhasil diperbarui.`);
+      renderAdmin();
+      return;
+    }
+
+    if (app.liveServer) {
+      try {
+        await apiRequest("POST", "/api/pembayaran", { nim, nama, nominal, instruksi_pembayaran });
+      } catch (err) {
+        toast(err.message, true);
+        return;
+      }
+    } else {
+      if (app.state.pembayaran.some((p) => p.nim === nim)) {
+        toast("NIM sudah terdaftar.", true);
+        return;
+      }
+      app.state.pembayaran.push({
+        nim,
+        nama,
+        nominal,
+        instruksi_pembayaran,
+        kode_bukti: "",
+        status: "BELUM",
+        waktu_pengajuan: "",
+        waktu_konfirmasi: "",
+        alasan_tolak: "",
+      });
+      saveLocalState();
+    }
+    resetFormTagihan();
     toast(`Tagihan untuk ${nama} ditambahkan.`);
     renderAdmin();
   }
@@ -2700,12 +2793,17 @@
       btn.addEventListener("click", () => setAdminTab(btn.dataset.adminTab));
     });
     $("form-tambah-tagihan").addEventListener("submit", handleTambahTagihan);
+    $("btn-batal-edit-tagihan").addEventListener("click", resetFormTagihan);
     $("form-tambah-dosen").addEventListener("submit", handleTambahDosen);
     $("admin-pembayaran-table").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-konfirmasi-bayar]");
       if (btn) handleKonfirmasiBayar(btn.dataset.konfirmasiBayar);
       const rejectBtn = e.target.closest("[data-tolak-bayar]");
       if (rejectBtn) handleTolakBayar(rejectBtn.dataset.tolakBayar);
+      const editBtn = e.target.closest("[data-edit-tagihan]");
+      if (editBtn) mulaiEditTagihan(editBtn.dataset.editTagihan);
+      const cancelBtn = e.target.closest("[data-batal-tagihan]");
+      if (cancelBtn) handleBatalkanTagihan(cancelBtn.dataset.batalTagihan);
     });
     $("admin-rekap-table").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-reset-rekap-nim]");

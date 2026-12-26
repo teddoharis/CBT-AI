@@ -561,8 +561,10 @@
         <div class="card portal-panel" id="admin-tab-pembayaran">
           <p class="card-subtitle" style="margin-bottom: 16px;">
             Tambahkan tagihan beserta instruksi transfer. Mahasiswa mengirim nomor referensi transaksi;
-            verifikasi pembayaran hanya tersedia setelah pengajuan masuk.
+            verifikasi pembayaran hanya tersedia setelah pengajuan masuk. Tagihan BELUM atau DITOLAK
+            dapat diubah; tagihan hanya dapat dibatalkan sebelum ada pengajuan.
           </p>
+          <h3 id="admin-tagihan-form-title" style="margin: 0 0 12px;">Tambah Tagihan Mahasiswa</h3>
           <form id="form-tambah-tagihan" class="form-grid" style="margin-bottom: 22px;">
             <div class="field">
               <label for="admin-bayar-nim">NIM Mahasiswa</label>
@@ -574,7 +576,7 @@
             </div>
             <div class="field">
               <label for="admin-bayar-nominal">Nominal (Rp)</label>
-              <input type="number" id="admin-bayar-nominal" value="50000" min="0" required />
+              <input type="number" id="admin-bayar-nominal" value="50000" min="1" step="1" required />
             </div>
             <div class="field" style="grid-column: 1 / -1;">
               <label for="admin-bayar-instruksi">Instruksi Pembayaran</label>
@@ -582,7 +584,10 @@
             </div>
             <div class="field" style="justify-content: flex-end;">
               <label>&nbsp;</label>
-              <button type="submit" class="btn btn-gold">+ Tambah Tagihan</button>
+              <div class="toolbar-group">
+                <button type="submit" class="btn btn-gold" id="btn-simpan-tagihan">+ Tambah Tagihan</button>
+                <button type="button" class="btn btn-outline hidden" id="btn-batal-edit-tagihan">Batal Edit</button>
+              </div>
             </div>
           </form>
           <div class="table-wrap" id="admin-pembayaran-table"></div>

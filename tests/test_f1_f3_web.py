@@ -276,6 +276,8 @@ class F1F3WebApiTests(unittest.TestCase):
         rejected_payment = next(item for item in rejected["state"]["pembayaran"] if item["nim"] == nim)
         self.assertEqual(rejected_payment["status"], "DITOLAK")
         self.assertEqual(rejected_payment["alasan_tolak"], "Nominal transfer kurang")
+        self.assertTrue(rejected_payment["waktu_pengajuan"])
+        self.assertTrue(rejected_payment["waktu_konfirmasi"])
 
         resubmitted_status, resubmitted = self.post(
             "/api/pembayaran/bukti",
@@ -297,7 +299,82 @@ class F1F3WebApiTests(unittest.TestCase):
         approved_payment = next(item for item in approved["state"]["pembayaran"] if item["nim"] == nim)
         self.assertEqual(approved_payment["status"], "LUNAS")
         self.assertEqual(approved_payment["kode_bukti"], "TRX-TEST-2")
+        self.assertTrue(approved_payment["waktu_pengajuan"])
         self.assertTrue(approved_payment["waktu_konfirmasi"])
+
+    def test_payment_amount_must_be_positive_and_admin_can_edit_or_cancel_safe_invoices(self):
+        admin_token = self.login_admin()
+        nim = "6725301097"
+        base_payment = {
+            "nim": nim,
+            "nama": "Mahasiswa Tagihan",
+            "nominal": "0",
+            "instruksi_pembayaran": "Transfer ke rekening uji.",
+        }
+
+        zero_status, _ = self.post("/api/pembayaran", base_payment, token=admin_token)
+        self.assertEqual(zero_status, 400)
+        negative_payment = {**base_payment, "nominal": "-1"}
+        negative_status, _ = self.post("/api/pembayaran", negative_payment, token=admin_token)
+        self.assertEqual(negative_status, 400)
+
+        valid_payment = {**base_payment, "nominal": "50000"}
+        created_status, _ = self.post("/api/pembayaran", valid_payment, token=admin_token)
+        self.assertEqual(created_status, 201)
+
+        edited_status, edited = self.post(
+            "/api/pembayaran/ubah",
+            {
+                **valid_payment,
+                "nama": "Nama Diperbarui",
+                "nominal": "75000",
+                "instruksi_pembayaran": "Transfer Rp75.000 ke rekening uji.",
+            },
+            token=admin_token,
+        )
+        self.assertEqual(edited_status, 200)
+        edited_payment = edited["state"]["pembayaran"][0]
+        self.assertEqual(edited_payment["nama"], "Nama Diperbarui")
+        self.assertEqual(edited_payment["nominal"], "75000")
+        self.assertEqual(edited_payment["status"], "BELUM")
+
+        mhs_token = self.login_mahasiswa(nim)
+        submitted_status, _ = self.post(
+            "/api/pembayaran/bukti",
+            {"kode_bukti": "TRX-EDIT-TEST"},
+            token=mhs_token,
+        )
+        self.assertEqual(submitted_status, 200)
+        canceled_pending_status, _ = self.post(
+            "/api/pembayaran/batal",
+            {"nim": nim},
+            token=admin_token,
+        )
+        self.assertEqual(canceled_pending_status, 409)
+        edited_pending_status, _ = self.post(
+            "/api/pembayaran/ubah",
+            {
+                **valid_payment,
+                "nominal": "90000",
+            },
+            token=admin_token,
+        )
+        self.assertEqual(edited_pending_status, 409)
+
+        cancellable_nim = "6725301096"
+        created_cancel_status, _ = self.post(
+            "/api/pembayaran",
+            {**valid_payment, "nim": cancellable_nim},
+            token=admin_token,
+        )
+        self.assertEqual(created_cancel_status, 201)
+        canceled_status, canceled = self.post(
+            "/api/pembayaran/batal",
+            {"nim": cancellable_nim},
+            token=admin_token,
+        )
+        self.assertEqual(canceled_status, 200)
+        self.assertNotIn(cancellable_nim, [item["nim"] for item in canceled["state"]["pembayaran"]])
 
     def test_static_files_cannot_escape_web_directory(self):
         previous_web_dir = web_server.WEB_DIR
