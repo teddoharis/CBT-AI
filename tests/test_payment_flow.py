@@ -1,0 +1,125 @@
+import contextlib
+import io
+import tempfile
+import unittest
+from datetime import datetime
+from unittest.mock import patch
+
+import cbt_ai
+
+
+class PaymentFlowTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.previous_base_dir = cbt_ai.BASE_DIR
+        cbt_ai.BASE_DIR = self.temp_dir.name
+        self.supabase_patcher = patch.object(
+            cbt_ai.supabase_store, "is_configured", return_value=False
+        )
+        self.supabase_patcher.start()
+
+    def tearDown(self):
+        self.supabase_patcher.stop()
+        cbt_ai.BASE_DIR = self.previous_base_dir
+        self.temp_dir.cleanup()
+
+    def add_student(self, nim="1234567890", status="BELUM"):
+        cbt_ai.simpan_pembayaran({
+            nim: {
+                "nim": nim,
+                "nama": "Mahasiswa Uji",
+                "nominal": "50000",
+                "instruksi_pembayaran": "Transfer ke rekening kampus.",
+                "kode_bukti": "",
+                "status": status,
+                "waktu_pengajuan": "",
+                "waktu_konfirmasi": "",
+                "alasan_tolak": "",
+            }
+        })
+
+    def test_missing_payment_file_returns_empty_dictionary(self):
+        self.assertEqual(cbt_ai.muat_pembayaran(), {})
+
+    def test_admin_registration_validates_nim_and_saves_initial_billing(self):
+        with patch("builtins.input", side_effect=["12345"]):
+            self.assertFalse(cbt_ai.daftarkan_peserta())
+
+        with patch("builtins.input", side_effect=["1234567890", "Mahasiswa Uji", "50000"]):
+            self.assertTrue(cbt_ai.daftarkan_peserta())
+
+        payment = cbt_ai.muat_pembayaran()["1234567890"]
+        self.assertEqual(payment["nama"], "Mahasiswa Uji")
+        self.assertEqual(payment["nominal"], "50000")
+        self.assertEqual(payment["status"], "BELUM")
+
+    def test_student_proof_must_be_nonempty_and_records_submission_time(self):
+        self.add_student()
+
+        with patch("builtins.input", return_value="  "):
+            self.assertFalse(cbt_ai.konfirmasi_pembayaran("1234567890"))
+        self.assertEqual(cbt_ai.muat_pembayaran()["1234567890"]["status"], "BELUM")
+
+        with patch("builtins.input", return_value="TRX-0001"):
+            self.assertTrue(cbt_ai.konfirmasi_pembayaran("1234567890"))
+
+        payment = cbt_ai.muat_pembayaran()["1234567890"]
+        self.assertEqual(payment["status"], "MENUNGGU")
+        self.assertEqual(payment["kode_bukti"], "TRX-0001")
+        datetime.strptime(payment["waktu_pengajuan"], "%Y-%m-%d %H:%M:%S")
+
+    def test_admin_can_reject_then_approve_pending_payment(self):
+        self.add_student()
+        with patch("builtins.input", return_value="TRX-0001"):
+            cbt_ai.konfirmasi_pembayaran("1234567890")
+
+        with patch("builtins.input", side_effect=["1234567890", "DITOLAK", "Bukti buram"]):
+            self.assertTrue(cbt_ai.verifikasi_pembayaran())
+        rejected = cbt_ai.muat_pembayaran()["1234567890"]
+        self.assertEqual(rejected["status"], "DITOLAK")
+        self.assertEqual(rejected["alasan_tolak"], "Bukti buram")
+        self.assertTrue(rejected["waktu_konfirmasi"])
+
+        with patch("builtins.input", return_value="TRX-0002"):
+            self.assertTrue(cbt_ai.konfirmasi_pembayaran("1234567890"))
+        with patch("builtins.input", side_effect=["1234567890", "LUNAS"]):
+            self.assertTrue(cbt_ai.verifikasi_pembayaran())
+        approved = cbt_ai.muat_pembayaran()["1234567890"]
+        self.assertEqual(approved["status"], "LUNAS")
+        self.assertEqual(approved["alasan_tolak"], "")
+        self.assertTrue(approved["waktu_konfirmasi"])
+
+    def test_exam_eligibility_has_clear_message_for_each_state(self):
+        payments = {
+            "1111111111": {"status": "BELUM"},
+            "2222222222": {"status": "MENUNGGU"},
+            "3333333333": {"status": "DITOLAK", "alasan_tolak": "Bukti buram"},
+            "4444444444": {"status": "LUNAS"},
+            "5555555555": {"status": "STATUS_INVALID"},
+        }
+
+        self.assertIn("belum terdaftar", cbt_ai.cek_izin_ujian("0000000000", payments)[1])
+        self.assertIn("BELUM", cbt_ai.cek_izin_ujian("1111111111", payments)[1])
+        self.assertIn("MENUNGGU", cbt_ai.cek_izin_ujian("2222222222", payments)[1])
+        self.assertIn("Bukti buram", cbt_ai.cek_izin_ujian("3333333333", payments)[1])
+        self.assertEqual(cbt_ai.cek_izin_ujian("4444444444", payments)[0], True)
+        self.assertIn("tidak dikenali", cbt_ai.cek_izin_ujian("5555555555", payments)[1])
+
+    def test_student_menu_checks_payment_before_token_login(self):
+        izin_diperiksa = []
+        with patch("builtins.input", side_effect=["1", "1234567890", "4"]):
+            with patch.object(
+                cbt_ai,
+                "cek_izin_ujian",
+                side_effect=lambda nim, daftar: (izin_diperiksa.append(nim) or False, "Belum Lunas"),
+            ):
+                with patch.object(cbt_ai, "proses_login") as proses_login:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        cbt_ai.menu_mahasiswa()
+
+        self.assertEqual(izin_diperiksa, ["1234567890"])
+        proses_login.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

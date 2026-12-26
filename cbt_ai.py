@@ -125,15 +125,15 @@ def _tulis_csv(nama_berkas, fieldnames, rows):
 def _baca_csv_lokal(nama_berkas, pesan_kosong=None):
     """Membaca file CSV lokal menjadi list of dict dengan nilai teks sudah di-strip."""
     path = _resolve_path(nama_berkas)
-    if not os.path.exists(path):
-        if pesan_kosong:
-            print(pesan_kosong)
-        return []
     hasil = []
     try:
         with open(path, "r", newline="", encoding="utf-8") as berkas:
             for baris in csv.DictReader(berkas):
                 hasil.append({k: (v.strip() if v is not None else "") for k, v in baris.items()})
+    except FileNotFoundError:
+        if pesan_kosong:
+            print(pesan_kosong)
+        return []
     except OSError as e:
         print(f"Gagal membaca {nama_berkas}: {e}")
     return hasil
@@ -718,7 +718,11 @@ def simpan_sesi_ujian(daftar_sesi, nama_berkas="sesi_ujian.csv"):
 def muat_pembayaran(nama_berkas="pembayaran.csv"):
     """Memuat data pembayaran mahasiswa menjadi dictionary keyed by nim."""
     daftar = {}
-    for baris in _baca_csv(nama_berkas):
+    try:
+        baris_pembayaran = _baca_csv(nama_berkas)
+    except FileNotFoundError:
+        return daftar
+    for baris in baris_pembayaran:
         nim = baris.get("nim", "")
         if not nim:
             continue
@@ -742,6 +746,134 @@ def muat_pembayaran(nama_berkas="pembayaran.csv"):
 def simpan_pembayaran(daftar_pembayaran, nama_berkas="pembayaran.csv"):
     """Menyimpan data pembayaran mahasiswa ke CSV."""
     _tulis_csv(nama_berkas, FIELD_PEMBAYARAN, list(daftar_pembayaran.values()))
+
+
+def daftarkan_peserta():
+    """Mendaftarkan tagihan mahasiswa baru melalui menu Admin."""
+    daftar_pembayaran = muat_pembayaran()
+    nim = input("NIM baru (10 digit): ").strip()
+    if not re.fullmatch(r"[0-9]{10}", nim):
+        print("NIM harus terdiri dari tepat 10 digit angka.")
+        return False
+    if nim in daftar_pembayaran:
+        print("NIM sudah terdaftar.")
+        return False
+
+    nama = input("Nama mahasiswa: ").strip()
+    if not nama:
+        print("Nama mahasiswa tidak boleh kosong.")
+        return False
+    nominal = _input_int("Nominal tagihan (mis. 50000): ", minimal=1)
+    daftar_pembayaran[nim] = {
+        "nim": nim,
+        "nama": nama,
+        "nominal": str(nominal),
+        "instruksi_pembayaran": (
+            "Hubungi Admin Keuangan untuk mendapatkan instruksi pembayaran."
+        ),
+        "kode_bukti": "",
+        "status": "BELUM",
+        "waktu_pengajuan": "",
+        "waktu_konfirmasi": "",
+        "alasan_tolak": "",
+    }
+    simpan_pembayaran(daftar_pembayaran)
+    print(f"Tagihan untuk {nama} ({nim}) berhasil ditambahkan.")
+    return True
+
+
+def konfirmasi_pembayaran(nim, daftar_pembayaran=None):
+    """Menerima kode bukti pembayaran mahasiswa dan menyimpan status MENUNGGU."""
+    if daftar_pembayaran is None:
+        daftar_pembayaran = muat_pembayaran()
+    data = daftar_pembayaran.get(nim)
+    if data is None:
+        print("NIM belum terdaftar di sistem pembayaran.")
+        return False
+    if data["status"] == "LUNAS":
+        print("Pembayaran sudah berstatus LUNAS.")
+        return False
+    if data["status"] == "MENUNGGU":
+        print("Pembayaran sedang menunggu verifikasi Admin.")
+        return False
+
+    kode_bukti = input("Masukkan kode bukti transaksi (mis. TRX-0002): ").strip()
+    if not kode_bukti:
+        print("Kode bukti transaksi tidak boleh kosong.")
+        return False
+
+    data["kode_bukti"] = kode_bukti
+    data["status"] = "MENUNGGU"
+    data["waktu_pengajuan"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    data["waktu_konfirmasi"] = ""
+    data["alasan_tolak"] = ""
+    simpan_pembayaran(daftar_pembayaran)
+    print("Kode bukti disimpan. Menunggu konfirmasi Admin.")
+    return True
+
+
+def verifikasi_pembayaran():
+    """Menampilkan pengajuan yang menunggu dan mencatat keputusan Admin."""
+    daftar_pembayaran = muat_pembayaran()
+    menunggu = {
+        nim: data
+        for nim, data in daftar_pembayaran.items()
+        if data["status"] == "MENUNGGU"
+    }
+    if not menunggu:
+        print("Tidak ada pembayaran yang menunggu verifikasi.")
+        return False
+
+    print("\n=== Pembayaran Menunggu Verifikasi ===")
+    for data in menunggu.values():
+        print(
+            f"- {data['nim']} | {data['nama']} | Rp{data['nominal']} | "
+            f"Bukti: {data['kode_bukti']} | Diajukan: {data['waktu_pengajuan'] or '-'}"
+        )
+
+    nim = input("Masukkan NIM yang akan diverifikasi (Enter untuk batal): ").strip()
+    if not nim:
+        return False
+    if nim not in menunggu:
+        print("NIM tidak ditemukan dalam daftar yang menunggu verifikasi.")
+        return False
+
+    keputusan = input("Keputusan (LUNAS/DITOLAK): ").strip().upper()
+    if keputusan not in {"LUNAS", "DITOLAK"}:
+        print("Keputusan harus LUNAS atau DITOLAK.")
+        return False
+
+    data = daftar_pembayaran[nim]
+    data["status"] = keputusan
+    data["waktu_konfirmasi"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    data["alasan_tolak"] = (
+        input("Alasan penolakan: ").strip() if keputusan == "DITOLAK" else ""
+    )
+    simpan_pembayaran(daftar_pembayaran)
+    print(f"Pembayaran {data['nama']} ({nim}) berstatus {keputusan}.")
+    return True
+
+
+def cek_izin_ujian(nim, daftar_pembayaran=None):
+    """Mengembalikan izin ujian dan keterangan berdasarkan status pembayaran."""
+    if daftar_pembayaran is None:
+        daftar_pembayaran = muat_pembayaran()
+    data = daftar_pembayaran.get(nim)
+    if data is None:
+        return False, f"NIM {nim} belum terdaftar pada data pembayaran. Hubungi Admin."
+
+    status = data["status"]
+    if status == "LUNAS":
+        return True, "Pembayaran terverifikasi LUNAS. Anda boleh mengikuti ujian."
+    if status == "BELUM":
+        return False, "Pembayaran belum dilakukan (BELUM). Selesaikan pembayaran terlebih dahulu."
+    if status == "MENUNGGU":
+        return False, "Pembayaran sedang menunggu verifikasi Admin (MENUNGGU)."
+    if status == "DITOLAK":
+        alasan = data.get("alasan_tolak", "")
+        keterangan = f" Alasan: {alasan}" if alasan else ""
+        return False, f"Pembayaran ditolak (DITOLAK). Periksa bukti dan hubungi Admin.{keterangan}"
+    return False, f"Status pembayaran {status} tidak dikenali. Hubungi Admin."
 
 
 def cek_status_lunas(daftar_pembayaran, nim):
@@ -1142,16 +1274,11 @@ def menu_mahasiswa():
         if pilihan == "1":
             nim = input("Masukkan NIM: ").strip()
             daftar_pembayaran = muat_pembayaran()
-            if nim not in daftar_pembayaran:
-                print("NIM belum terdaftar pada data pembayaran. Hubungi Admin.")
+            boleh_ujian, pesan_izin = cek_izin_ujian(nim, daftar_pembayaran)
+            if not boleh_ujian:
+                print(pesan_izin)
                 continue
             data_bayar = daftar_pembayaran[nim]
-            if data_bayar["status"] != "LUNAS":
-                print(
-                    f"Akses ujian ditolak. Status pembayaran {data_bayar['nama']} ({nim}): "
-                    f"{data_bayar['status']}. Selesaikan pembayaran dan tunggu verifikasi Admin."
-                )
-                continue
 
             daftar_ujian = muat_ujian()
             token_valid = muat_token_valid()
@@ -1194,14 +1321,12 @@ def menu_mahasiswa():
                 f"Status: {data['status']} | Bukti: {data['kode_bukti'] or '-'}"
             )
             if data["status"] != "LUNAS":
+                if data["status"] == "MENUNGGU":
+                    print("Pembayaran sedang menunggu verifikasi Admin.")
+                    continue
                 ajukan = input("Ingin mengirim/memperbarui kode bukti bayar? (y/n): ").strip().lower()
                 if ajukan == "y":
-                    kode = input("Masukkan kode bukti transaksi (mis. TRX-0002): ").strip()
-                    if kode:
-                        data["kode_bukti"] = kode
-                        data["status"] = "MENUNGGU"
-                        simpan_pembayaran(daftar_pembayaran)
-                        print("Kode bukti disimpan. Menunggu konfirmasi Admin.")
+                    konfirmasi_pembayaran(nim, daftar_pembayaran)
 
         elif pilihan == "3":
             nim = input("Masukkan NIM: ").strip()
@@ -1234,48 +1359,10 @@ def menu_admin():
         pilihan = input("Pilih menu: ").strip()
 
         if pilihan == "1":
-            daftar = muat_pembayaran()
-            if not daftar:
-                print("Belum ada data pembayaran.")
-                continue
-            print("\n=== Daftar Pembayaran ===")
-            for p in daftar.values():
-                print(
-                    f"- {p['nim']} | {p['nama']} | Rp{p['nominal']} | "
-                    f"Bukti: {p['kode_bukti'] or '-'} | Status: {p['status']}"
-                )
-            nim = input("Masukkan NIM untuk konfirmasi LUNAS (Enter untuk batal): ").strip()
-            if not nim:
-                continue
-            if nim not in daftar:
-                print("NIM tidak ditemukan.")
-                continue
-            if not daftar[nim]["kode_bukti"]:
-                kode = input("Masukkan kode bukti transaksi: ").strip()
-                daftar[nim]["kode_bukti"] = kode
-            daftar[nim]["status"] = "LUNAS"
-            daftar[nim]["waktu_konfirmasi"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            simpan_pembayaran(daftar)
-            print(f"Pembayaran {daftar[nim]['nama']} ({nim}) dikonfirmasi LUNAS.")
+            verifikasi_pembayaran()
 
         elif pilihan == "2":
-            daftar = muat_pembayaran()
-            nim = input("NIM baru: ").strip()
-            if not nim or nim in daftar:
-                print("NIM kosong atau sudah terdaftar.")
-                continue
-            nama = input("Nama mahasiswa: ").strip()
-            nominal = _input_int("Nominal tagihan (mis. 50000): ", minimal=0)
-            daftar[nim] = {
-                "nim": nim,
-                "nama": nama,
-                "nominal": str(nominal),
-                "kode_bukti": "",
-                "status": "BELUM",
-                "waktu_konfirmasi": "",
-            }
-            simpan_pembayaran(daftar)
-            print(f"Tagihan untuk {nama} ({nim}) berhasil ditambahkan.")
+            daftarkan_peserta()
 
         elif pilihan == "3":
             daftar_dosen = muat_akun_dosen()
