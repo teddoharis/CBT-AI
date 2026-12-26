@@ -1,0 +1,398 @@
+import json
+import os
+import shutil
+import tempfile
+import threading
+import unittest
+from datetime import datetime, timedelta
+from http.server import HTTPServer
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+import cbt_ai
+import web_server
+from web_server import SESSIONS, CBTRequestHandler
+
+
+class F1F3WebApiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = HTTPServer(("127.0.0.1", 0), CBTRequestHandler)
+        cls.server_thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.server_thread.start()
+        cls.base_url = f"http://127.0.0.1:{cls.server.server_port}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.server_thread.join()
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.previous_cwd = os.getcwd()
+        self.previous_base_dir = cbt_ai.BASE_DIR
+        os.chdir(self.temp_dir.name)
+        cbt_ai.BASE_DIR = self.temp_dir.name
+        SESSIONS.clear()
+        cbt_ai.simpan_akun_dosen({
+            "D01": {"id_dosen": "D01", "nama": "Bu Desi", "pin": "4821"},
+            "D02": {"id_dosen": "D02", "nama": "Pak Dadang", "pin": "7390"},
+        })
+
+    def tearDown(self):
+        os.chdir(self.previous_cwd)
+        cbt_ai.BASE_DIR = self.previous_base_dir
+        SESSIONS.clear()
+        self.temp_dir.cleanup()
+
+    def post(self, path, payload, token=None):
+        return self.request("POST", path, payload, token=token)
+
+    def get(self, path, token=None):
+        return self.request("GET", path, None, token=token)
+
+    def request(self, method, path, payload=None, token=None):
+        headers = {}
+        data = None
+        if payload is not None:
+            headers["Content-Type"] = "application/json"
+            data = json.dumps(payload).encode("utf-8")
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        request = Request(
+            f"{self.base_url}{path}",
+            data=data,
+            headers=headers,
+            method=method,
+        )
+        try:
+            response = urlopen(request)
+            try:
+                return response.status, json.loads(response.read().decode("utf-8"))
+            finally:
+                response.close()
+        except HTTPError as error:
+            try:
+                return error.code, json.loads(error.read().decode("utf-8"))
+            finally:
+                error.close()
+
+    def login_admin(self, pin="1234"):
+        status, res = self.post("/api/admin/login", {"pin": pin})
+        self.assertEqual(status, 200)
+        return res["token"]
+
+    def login_dosen(self, id_dosen="D01", pin="4821"):
+        status, res = self.post("/api/dosen/login", {"id_dosen": id_dosen, "pin": pin})
+        self.assertEqual(status, 200)
+        return res["token"]
+
+    def login_mahasiswa(self, nim, pin=None):
+        status, res = self.post("/api/mahasiswa/login", {"nim": nim, "pin": pin or nim[::-1]})
+        self.assertEqual(status, 200)
+        return res["token"]
+
+    def test_sample_question_import_is_integrated_and_idempotent(self):
+        bank_soal = []
+
+        self.assertEqual(cbt_ai.impor_soal_contoh(bank_soal, "D01"), 4)
+        self.assertEqual(cbt_ai.impor_soal_contoh(bank_soal, "D01"), 0)
+        self.assertEqual(len(bank_soal), 4)
+        self.assertTrue(all(soal["id_dosen"] == "D01" for soal in bank_soal))
+
+    def test_sample_question_import_api_uses_integrated_data(self):
+        dosen_token = self.login_dosen()
+
+        status, response = self.post(
+            "/api/soal/impor-contoh", {}, token=dosen_token
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(response["imported"], 4)
+
+        status, response = self.post(
+            "/api/soal/impor-contoh", {}, token=dosen_token
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(response["imported"], 0)
+
+    def test_practice_tokens_are_integrated_without_token_folder(self):
+        self.assertEqual(
+            cbt_ai.muat_token_valid(),
+            ["CBT2026A", "CBT2026B"],
+        )
+
+    def test_token_format_and_question_weight_bounds(self):
+        # Unauthenticated write is rejected (#1)
+        unauth_status, _ = self.post(
+            "/api/ujian",
+            {"token": "TEST01", "id_dosen": "D01", "nama_ujian": "Ujian"},
+        )
+        self.assertEqual(unauth_status, 401)
+
+        dosen_token = self.login_dosen("D01", "4821")
+
+        # Duration 0 is rejected instead of coerced to 30 (#11)
+        zero_dur_status, _ = self.post(
+            "/api/ujian",
+            {"token": "TEST00", "nama_ujian": "Ujian", "durasi_menit": 0},
+            token=dosen_token,
+        )
+        self.assertEqual(zero_dur_status, 400)
+
+        invalid_token_status, _ = self.post(
+            "/api/ujian",
+            {"token": "SHORT", "nama_ujian": "Ujian"},
+            token=dosen_token,
+        )
+        self.assertEqual(invalid_token_status, 400)
+        valid_token_status, _ = self.post(
+            "/api/ujian",
+            {"token": "TEST01", "nama_ujian": "Ujian", "durasi_menit": 45},
+            token=dosen_token,
+        )
+        self.assertEqual(valid_token_status, 201)
+
+        payload = {
+            "jenis": "PG",
+            "pertanyaan": "Pertanyaan tes",
+            "opsi": {"A": "a", "B": "b", "C": "c", "D": "d"},
+            "kunci": "A",
+            "bobot": 101,
+        }
+        invalid_weight_status, _ = self.post("/api/soal", payload, token=dosen_token)
+        self.assertEqual(invalid_weight_status, 400)
+
+        payload["bobot"] = 100
+        valid_weight_status, result = self.post("/api/soal", payload, token=dosen_token)
+        self.assertEqual(valid_weight_status, 201)
+        self.assertEqual(result["soal"]["bobot"], 100)
+
+        payload["pertanyaan"] = "Pertanyaan diperbarui"
+        payload["bobot"] = 0
+        invalid_update_status, _ = self.request(
+            "PUT",
+            f"/api/soal/{result['soal']['id_soal']}",
+            payload,
+            token=dosen_token,
+        )
+        self.assertEqual(invalid_update_status, 400)
+
+    def test_new_payment_requires_ten_digit_nim_and_rejected_proof_can_be_resubmitted(self):
+        admin_token = self.login_admin()
+
+        invalid_nim_status, _ = self.post(
+            "/api/pembayaran",
+            {"nim": "6726", "nama": "Mahasiswa Lama", "nominal": "50000"},
+            token=admin_token,
+        )
+        self.assertEqual(invalid_nim_status, 400)
+
+        nim = "6725301099"
+        created_status, _ = self.post(
+            "/api/pembayaran",
+            {"nim": nim, "nama": "Mahasiswa Tes", "nominal": "50000"},
+            token=admin_token,
+        )
+        self.assertEqual(created_status, 201)
+
+        mhs_token = self.login_mahasiswa(nim)
+        submitted_status, submitted = self.post(
+            "/api/pembayaran/bukti",
+            {"kode_bukti": "TRX-TEST-1"},
+            token=mhs_token,
+        )
+        self.assertEqual(submitted_status, 200)
+        self.assertEqual(submitted["state"]["pembayaran"][0]["status"], "MENUNGGU")
+
+        rejected_status, rejected = self.post(
+            "/api/pembayaran/keputusan",
+            {"nim": nim, "status": "DITOLAK", "alasan_tolak": "Nominal transfer kurang"},
+            token=admin_token,
+        )
+        self.assertEqual(rejected_status, 200)
+        rejected_payment = next(item for item in rejected["state"]["pembayaran"] if item["nim"] == nim)
+        self.assertEqual(rejected_payment["status"], "DITOLAK")
+        self.assertEqual(rejected_payment["alasan_tolak"], "Nominal transfer kurang")
+
+        resubmitted_status, resubmitted = self.post(
+            "/api/pembayaran/bukti",
+            {"kode_bukti": "TRX-TEST-2"},
+            token=mhs_token,
+        )
+        self.assertEqual(resubmitted_status, 200)
+        resubmitted_payment = resubmitted["state"]["pembayaran"][0]
+        self.assertEqual(resubmitted_payment["status"], "MENUNGGU")
+        self.assertEqual(resubmitted_payment["kode_bukti"], "TRX-TEST-2")
+        self.assertEqual(resubmitted_payment["alasan_tolak"], "")
+
+    def test_static_files_cannot_escape_web_directory(self):
+        previous_web_dir = web_server.WEB_DIR
+        temp_root = tempfile.mkdtemp()
+        web_root = os.path.join(temp_root, "web")
+        sibling_root = os.path.join(temp_root, "web_backup")
+        os.makedirs(web_root)
+        os.makedirs(sibling_root)
+        with open(os.path.join(sibling_root, "private.txt"), "w", encoding="utf-8") as file:
+            file.write("private")
+        web_server.WEB_DIR = web_root
+        try:
+            request = Request(f"{self.base_url}/%2e%2e/web_backup/private.txt")
+            with self.assertRaises(HTTPError) as error_context:
+                urlopen(request)
+            self.assertEqual(error_context.exception.code, 404)
+            error_context.exception.close()
+        finally:
+            web_server.WEB_DIR = previous_web_dir
+            shutil.rmtree(temp_root)
+
+    def test_hashed_pins_role_filtered_state_schedule_autosave_and_review(self):
+        admin_token = self.login_admin("1234")
+        # Admin PIN change (#2)
+        chg_pin_st, _ = self.post(
+            "/api/admin/pin",
+            {"current_pin": "1234", "new_pin": "9876"},
+            token=admin_token,
+        )
+        self.assertEqual(chg_pin_st, 200)
+        bad_admin_st, _ = self.post("/api/admin/login", {"pin": "1234"})
+        self.assertEqual(bad_admin_st, 401)
+        admin_token = self.login_admin("9876")
+
+        # Dosen PIN auto-upgraded to pbkdf2$ on login & new dosen hashed (#2)
+        dosen_token = self.login_dosen("D01", "4821")
+        dosen_map = cbt_ai.muat_akun_dosen()
+        self.assertTrue(dosen_map["D01"]["pin"].startswith("pbkdf2$"))
+
+        # Create PG & Esai questions
+        _, s_pg = self.post(
+            "/api/soal",
+            {
+                "jenis": "PG",
+                "pertanyaan": "2+2?",
+                "opsi": {"A": "3", "B": "4", "C": "5", "D": "6"},
+                "kunci": "B",
+                "bobot": 40,
+            },
+            token=dosen_token,
+        )
+        _, s_esai = self.post(
+            "/api/soal",
+            {
+                "jenis": "ESAI",
+                "pertanyaan": "Apa itu fungsi?",
+                "kunci": "blok kode reusable",
+                "bobot": 60,
+            },
+            token=dosen_token,
+        )
+        id_pg = s_pg["soal"]["id_soal"]
+        id_esai = s_esai["soal"]["id_soal"]
+
+        # Create scheduled exam (future start -> blocked) (#6)
+        future_start = (datetime.now() + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M")
+        future_end = (datetime.now() + timedelta(hours=4)).strftime("%Y-%m-%dT%H:%M")
+        self.post(
+            "/api/ujian",
+            {
+                "token": "FUTR01",
+                "nama_ujian": "Ujian Masa Depan",
+                "durasi_menit": 30,
+                "waktu_mulai": future_start,
+                "waktu_selesai": future_end,
+                "boleh_review": False,
+            },
+            token=dosen_token,
+        )
+
+        # Create active exam with review enabled (#6, #7)
+        past_start = (datetime.now() - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M")
+        self.post(
+            "/api/ujian",
+            {
+                "token": "AKTIF1",
+                "nama_ujian": "Ujian Aktif",
+                "durasi_menit": 25,
+                "waktu_mulai": past_start,
+                "waktu_selesai": future_end,
+                "boleh_review": True,
+            },
+            token=dosen_token,
+        )
+
+        # Setup student & confirm payment
+        nim = "6725301088"
+        self.post("/api/pembayaran", {"nim": nim, "nama": "Siswa Uji", "nominal": 50000}, token=admin_token)
+        self.post("/api/pembayaran/konfirmasi", {"nim": nim, "kode_bukti": "TRX-88"}, token=admin_token)
+        mhs_token = self.login_mahasiswa(nim)
+
+        # Role-filtered /api/state (#4)
+        _, pub_state = self.get("/api/state")
+        self.assertEqual(pub_state["bank_soal"], [])
+        self.assertEqual(pub_state["pembayaran"], [])
+        _, mhs_state = self.get("/api/state", token=mhs_token)
+        self.assertTrue(all("kunci" not in s for s in mhs_state["bank_soal"]))
+        self.assertEqual(len(mhs_state["pembayaran"]), 1)
+
+        # Scheduled future exam rejected (#6)
+        fut_st, _ = self.post("/api/ujian/mulai", {"token": "FUTR01"}, token=mhs_token)
+        self.assertEqual(fut_st, 403)
+
+        # Start exam & autosave (#3)
+        start_st, start_res = self.post("/api/ujian/mulai", {"token": "AKTIF1"}, token=mhs_token)
+        self.assertEqual(start_st, 200)
+        self.assertTrue(all("kunci" not in s for s in start_res["soal"]))
+        self.assertGreater(start_res["sisa_detik"], 0)
+
+        save_st, _ = self.post(
+            "/api/ujian/autosave",
+            {"token": "AKTIF1", "jawaban": {str(id_pg): "B"}, "pelanggaran": 1},
+            token=mhs_token,
+        )
+        self.assertEqual(save_st, 200)
+
+        # Resume restores saved answer
+        _, resume_res = self.post("/api/ujian/mulai", {"token": "AKTIF1"}, token=mhs_token)
+        self.assertEqual(resume_res["jawaban"][str(id_pg)], "B")
+        self.assertEqual(resume_res["pelanggaran"], 1)
+
+        # Submit exam
+        sub_st, sub_res = self.post(
+            "/api/ujian/submit",
+            {"token": "AKTIF1", "jawaban": {str(id_pg): "B", str(id_esai): "blok kode"}},
+            token=mhs_token,
+        )
+        self.assertEqual(sub_st, 200)
+        self.assertEqual(sub_res["rekap"]["poin_pg"], 40)
+
+        # Essay grading bounds check (#11)
+        oob_st, _ = self.post(
+            "/api/esai/nilai",
+            {"token": "AKTIF1", "nim": nim, "id_soal": id_esai, "skor": 61, "catatan": "Over"},
+            token=dosen_token,
+        )
+        self.assertEqual(oob_st, 400)
+
+        ok_grade_st, _ = self.post(
+            "/api/esai/nilai",
+            {"token": "AKTIF1", "nim": nim, "id_soal": id_esai, "skor": 50, "catatan": "Tepat"},
+            token=dosen_token,
+        )
+        self.assertEqual(ok_grade_st, 200)
+
+        # Review exam (#7)
+        rev_st, rev_res = self.get("/api/mahasiswa/review?token=AKTIF1", token=mhs_token)
+        self.assertEqual(rev_st, 200)
+        self.assertEqual(len(rev_res["items"]), 2)
+        esai_item = next(x for x in rev_res["items"] if x["id_soal"] == id_esai)
+        self.assertEqual(esai_item["skor_esai"], 50.0)
+        self.assertEqual(esai_item["catatan_dosen"], "Tepat")
+
+        # Toggle review off -> 403
+        self.request("PATCH", "/api/ujian/AKTIF1", {"action": "toggle_review"}, token=dosen_token)
+        rev_closed_st, _ = self.get("/api/mahasiswa/review?token=AKTIF1", token=mhs_token)
+        self.assertEqual(rev_closed_st, 403)
+
+
+if __name__ == "__main__":
+    unittest.main()

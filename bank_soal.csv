@@ -1,0 +1,9 @@
+id_soal,id_dosen,jenis,pertanyaan,opsi_a,opsi_b,opsi_c,opsi_d,kunci,bobot
+1,D01,PG,Fungsi untuk membaca input?,print(),input(),len(),int(),B,10
+2,D01,ESAI,Jelaskan beda for dan while!,,,,,,20
+3,D01,PG,apa itu apa,asik,bisa,yes,be,A,10
+4,D01,PG,Fungsi untuk menampilkan output ke layar adalah ...,input(),len(),print(),type(),C,10
+5,D01,PG,Simbol untuk komentar satu baris di Python adalah ...,//,#,/*,--,B,10
+6,D01,PG,Tipe data untuk bilangan bulat di Python adalah ...,float,int,str,bool,B,10
+7,D01,PG,Siapa Presiden selanjutnya,teddo,rafa,abdi,alfa,A,10
+8,D02,PG,ap,a,,,,A,10
