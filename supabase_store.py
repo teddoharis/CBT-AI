@@ -19,15 +19,16 @@ import urllib.request
 
 
 def _get_url():
-    return os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+    return os.environ.get("SUPABASE_URL", "").strip().strip('"').strip("'").rstrip("/")
 
 
 def _get_key():
-    return (
+    raw = (
         os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
         or os.environ.get("SUPABASE_KEY", "").strip()
         or os.environ.get("SUPABASE_ANON_KEY", "").strip()
     )
+    return raw.strip('"').strip("'")
 
 
 def _get_table():
@@ -56,9 +57,12 @@ def _headers(extra=None):
     key = _get_key()
     headers = {
         "apikey": key,
-        "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
     }
+    # Legacy JWT service_role key (eyJ...) membutuhkan header Authorization Bearer.
+    # Secret key baru Supabase (sb_secret_...) bukan JWT sehingga cukup dikirim lewat apikey.
+    if key.count(".") == 2 and not key.startswith("sb_"):
+        headers["Authorization"] = f"Bearer {key}"
     if extra:
         headers.update(extra)
     return headers
