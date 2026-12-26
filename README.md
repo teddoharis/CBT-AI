@@ -41,15 +41,16 @@ Pilih peran Dosen, Mahasiswa, atau Admin dari menu utama. Data yang digunakan be
 ### Mahasiswa
 
 - Masuk ke dashboard menggunakan NIM dan PIN.
-- Melihat status pembayaran dan mengirim atau mengirim ulang kode bukti pembayaran.
+- Melihat tagihan dan instruksi transfer, lalu mengirim nomor referensi transaksi untuk diverifikasi.
+- Memantau status pengajuan pembayaran dan mengirim ulang setelah penolakan disertai alasan.
 - Mengikuti ujian dengan token jika pembayaran telah lunas dan ujian tersedia.
 - Melihat riwayat ujian; nilai akhir ditampilkan setelah semua esai selesai dikoreksi.
 - Mengatur PIN akun.
 
 ### Admin
 
-- Menambah tagihan mahasiswa dengan NIM 10 digit.
-- Menerima atau menolak bukti pembayaran; mahasiswa dapat mengirim ulang bukti yang ditolak.
+- Menambah tagihan mahasiswa dengan NIM 10 digit dan instruksi pembayaran.
+- Memeriksa pengajuan referensi transaksi yang menunggu, lalu menyetujui atau menolak dengan alasan.
 - Mengelola akun Dosen serta memantau dan mengekspor rekap nilai.
 - Mengubah PIN Admin melalui panel administrasi.
 
@@ -85,7 +86,7 @@ Data aplikasi disimpan dalam CSV di folder proyek:
 | `akun_dosen.csv` | Akun Dosen |
 | `bank_soal.csv` | Bank soal |
 | `ujian.csv` | Token, jadwal, durasi, dan pengaturan ujian |
-| `pembayaran.csv` | Tagihan dan status bukti pembayaran mahasiswa |
+| `pembayaran.csv` | Tagihan, instruksi pembayaran, referensi transaksi, dan status verifikasi mahasiswa |
 | `jawaban_esai.csv` | Jawaban dan hasil koreksi esai |
 | `rekap_nilai.csv` | Rekap hasil ujian |
 
@@ -93,7 +94,7 @@ Berkas tambahan seperti `pin_mahasiswa.csv`, `pin_admin.csv`, dan `sesi_ujian.cs
 
 ## Akun awal dan keamanan
 
-Pada instalasi baru, PIN Admin awal adalah `1234`. Segera ganti PIN tersebut melalui dashboard Admin. PIN awal mahasiswa adalah NIM yang dibalik; mahasiswa disarankan menggantinya setelah masuk. Akun Dosen awal, bila tersedia, tercatat dalam `akun_dosen.csv`.
+Pada instalasi baru, ID Admin adalah `ADMIN` dan PIN awalnya `1234`. Segera ganti PIN tersebut melalui dashboard Admin. PIN awal mahasiswa adalah NIM yang dibalik; mahasiswa disarankan menggantinya setelah masuk. Akun Dosen awal, bila tersedia, tercatat dalam `akun_dosen.csv`.
 
 Jangan gunakan PIN awal atau data contoh pada deployment yang dapat diakses publik. File CSV dapat berisi data pribadi dan nilai mahasiswa; batasi akses folder proyek dan buat cadangan dengan aman.
 

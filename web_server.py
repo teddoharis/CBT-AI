@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 import cbt_ai
 
 WEB_DIR = os.path.join(cbt_ai.BASE_DIR, "web")
+ADMIN_ID = "ADMIN"
 ADMIN_DEFAULT_PIN = "1234"
 TOKEN_PATTERN = re.compile(r"[A-Z0-9]{6,10}")
 NIM_PATTERN = re.compile(r"[0-9]{10}")
@@ -346,15 +347,16 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/admin/login":
+            id_admin = str(data.get("id_admin", "")).strip().upper()
             pin = str(data.get("pin", "")).strip()
-            if not pin or not cbt_ai.verifikasi_pin_admin(pin, ADMIN_DEFAULT_PIN):
-                self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "PIN Admin salah."})
+            if id_admin != ADMIN_ID or not pin or not cbt_ai.verifikasi_pin_admin(pin, ADMIN_DEFAULT_PIN):
+                self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "ID Admin atau PIN Admin salah."})
                 return
-            token_auth = _buat_sesi_auth("admin", "ADMIN")
+            token_auth = _buat_sesi_auth("admin", ADMIN_ID)
             self._send_json(HTTPStatus.OK, {
                 "token": token_auth,
                 "role": "admin",
-                "state": _kumpulkan_state({"role": "admin", "user_id": "ADMIN"}),
+                "state": _kumpulkan_state({"role": "admin", "user_id": ADMIN_ID}),
             })
             return
 
@@ -622,9 +624,12 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
                 return
             nim = str(data.get("nim", "")).strip()
             nama = str(data.get("nama", "")).strip()
+            instruksi_pembayaran = str(data.get("instruksi_pembayaran", "")).strip()
             nominal = str(max(0, int(data.get("nominal") or 0)))
-            if not NIM_PATTERN.fullmatch(nim) or not nama:
-                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "NIM harus terdiri dari tepat 10 angka dan nama wajib diisi."})
+            if not NIM_PATTERN.fullmatch(nim) or not nama or not instruksi_pembayaran:
+                self._send_json(HTTPStatus.BAD_REQUEST, {
+                    "error": "NIM harus terdiri dari tepat 10 angka, nama, dan instruksi pembayaran wajib diisi."
+                })
                 return
             daftar = cbt_ai.muat_pembayaran()
             if nim in daftar:
@@ -634,8 +639,10 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
                 "nim": nim,
                 "nama": nama,
                 "nominal": nominal,
+                "instruksi_pembayaran": instruksi_pembayaran,
                 "kode_bukti": "",
                 "status": "BELUM",
+                "waktu_pengajuan": "",
                 "waktu_konfirmasi": "",
                 "alasan_tolak": "",
             }
@@ -656,12 +663,17 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
             if nim not in daftar:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "NIM tidak ditemukan."})
                 return
-            if daftar[nim]["status"] != "LUNAS":
-                daftar[nim]["kode_bukti"] = kode_bukti
-                daftar[nim]["status"] = "MENUNGGU"
-                daftar[nim]["waktu_konfirmasi"] = ""
-                daftar[nim]["alasan_tolak"] = ""
-                cbt_ai.simpan_pembayaran(daftar)
+            if daftar[nim]["status"] not in ("BELUM", "DITOLAK"):
+                self._send_json(HTTPStatus.CONFLICT, {
+                    "error": "Pengajuan hanya dapat dikirim untuk tagihan BELUM atau bukti yang DITOLAK."
+                })
+                return
+            daftar[nim]["kode_bukti"] = kode_bukti
+            daftar[nim]["status"] = "MENUNGGU"
+            daftar[nim]["waktu_pengajuan"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            daftar[nim]["waktu_konfirmasi"] = ""
+            daftar[nim]["alasan_tolak"] = ""
+            cbt_ai.simpan_pembayaran(daftar)
             self._send_json(HTTPStatus.OK, {"state": _kumpulkan_state(sesi)})
             return
 
@@ -675,6 +687,9 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
             if status != "DITOLAK":
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Keputusan pembayaran tidak valid."})
                 return
+            if not alasan_tolak:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Alasan penolakan wajib diisi."})
+                return
             daftar = cbt_ai.muat_pembayaran()
             if nim not in daftar:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "NIM tidak ditemukan."})
@@ -684,7 +699,8 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
                 return
             daftar[nim]["status"] = "DITOLAK"
             daftar[nim]["waktu_konfirmasi"] = ""
-            daftar[nim]["alasan_tolak"] = alasan_tolak or "Bukti pembayaran tidak valid."
+            daftar[nim]["waktu_pengajuan"] = ""
+            daftar[nim]["alasan_tolak"] = alasan_tolak
             cbt_ai.simpan_pembayaran(daftar)
             self._send_json(HTTPStatus.OK, {"state": _kumpulkan_state(sesi)})
             return
@@ -694,14 +710,22 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
             if not sesi:
                 return
             nim = str(data.get("nim", "")).strip()
-            kode_bukti = str(data.get("kode_bukti", "")).strip()
             daftar = cbt_ai.muat_pembayaran()
             if nim not in daftar:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "NIM tidak ditemukan."})
                 return
-            if kode_bukti:
-                daftar[nim]["kode_bukti"] = kode_bukti
+            if daftar[nim]["status"] != "MENUNGGU":
+                self._send_json(HTTPStatus.CONFLICT, {
+                    "error": "Hanya pengajuan bukti yang menunggu verifikasi dapat disetujui."
+                })
+                return
+            if not daftar[nim]["kode_bukti"]:
+                self._send_json(HTTPStatus.CONFLICT, {
+                    "error": "Pengajuan tidak memiliki kode bukti transaksi."
+                })
+                return
             daftar[nim]["status"] = "LUNAS"
+            daftar[nim]["waktu_pengajuan"] = ""
             daftar[nim]["waktu_konfirmasi"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             daftar[nim]["alasan_tolak"] = ""
             cbt_ai.simpan_pembayaran(daftar)

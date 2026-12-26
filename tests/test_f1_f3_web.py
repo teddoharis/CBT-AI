@@ -79,7 +79,7 @@ class F1F3WebApiTests(unittest.TestCase):
                 error.close()
 
     def login_admin(self, pin="1234"):
-        status, res = self.post("/api/admin/login", {"pin": pin})
+        status, res = self.post("/api/admin/login", {"id_admin": "ADMIN", "pin": pin})
         self.assertEqual(status, 200)
         return res["token"]
 
@@ -121,6 +121,25 @@ class F1F3WebApiTests(unittest.TestCase):
             cbt_ai.muat_token_valid(),
             ["CBT2026A", "CBT2026B"],
         )
+
+    def test_admin_login_requires_id_and_pin(self):
+        wrong_id_status, _ = self.post(
+            "/api/admin/login",
+            {"id_admin": "ADMIN-OTHER", "pin": "1234"},
+        )
+        self.assertEqual(wrong_id_status, 401)
+
+        missing_id_status, _ = self.post("/api/admin/login", {"pin": "1234"})
+        self.assertEqual(missing_id_status, 401)
+
+        lowercase_id_status, _ = self.post(
+            "/api/admin/login",
+            {"id_admin": "admin", "pin": "1234"},
+        )
+        self.assertEqual(lowercase_id_status, 200)
+
+        admin_token = self.login_admin()
+        self.assertTrue(admin_token)
 
     def test_token_format_and_question_weight_bounds(self):
         # Unauthenticated write is rejected (#1)
@@ -188,15 +207,43 @@ class F1F3WebApiTests(unittest.TestCase):
         )
         self.assertEqual(invalid_nim_status, 400)
 
+        missing_instructions_status, _ = self.post(
+            "/api/pembayaran",
+            {
+                "nim": "6725301098",
+                "nama": "Mahasiswa Tanpa Instruksi",
+                "nominal": "50000",
+            },
+            token=admin_token,
+        )
+        self.assertEqual(missing_instructions_status, 400)
+
         nim = "6725301099"
         created_status, _ = self.post(
             "/api/pembayaran",
-            {"nim": nim, "nama": "Mahasiswa Tes", "nominal": "50000"},
+            {
+                "nim": nim,
+                "nama": "Mahasiswa Tes",
+                "nominal": "50000",
+                "instruksi_pembayaran": "Transfer ke rekening uji lalu simpan referensinya.",
+            },
             token=admin_token,
         )
         self.assertEqual(created_status, 201)
 
         mhs_token = self.login_mahasiswa(nim)
+        _, student_state = self.get("/api/state", token=mhs_token)
+        self.assertEqual(
+            student_state["pembayaran"][0]["instruksi_pembayaran"],
+            "Transfer ke rekening uji lalu simpan referensinya.",
+        )
+        approved_before_submission, _ = self.post(
+            "/api/pembayaran/konfirmasi",
+            {"nim": nim},
+            token=admin_token,
+        )
+        self.assertEqual(approved_before_submission, 409)
+
         submitted_status, submitted = self.post(
             "/api/pembayaran/bukti",
             {"kode_bukti": "TRX-TEST-1"},
@@ -204,6 +251,21 @@ class F1F3WebApiTests(unittest.TestCase):
         )
         self.assertEqual(submitted_status, 200)
         self.assertEqual(submitted["state"]["pembayaran"][0]["status"], "MENUNGGU")
+        self.assertTrue(submitted["state"]["pembayaran"][0]["waktu_pengajuan"])
+
+        duplicate_submission, _ = self.post(
+            "/api/pembayaran/bukti",
+            {"kode_bukti": "TRX-TEST-DUPLICATE"},
+            token=mhs_token,
+        )
+        self.assertEqual(duplicate_submission, 409)
+
+        rejection_without_reason, _ = self.post(
+            "/api/pembayaran/keputusan",
+            {"nim": nim, "status": "DITOLAK"},
+            token=admin_token,
+        )
+        self.assertEqual(rejection_without_reason, 400)
 
         rejected_status, rejected = self.post(
             "/api/pembayaran/keputusan",
@@ -225,6 +287,17 @@ class F1F3WebApiTests(unittest.TestCase):
         self.assertEqual(resubmitted_payment["status"], "MENUNGGU")
         self.assertEqual(resubmitted_payment["kode_bukti"], "TRX-TEST-2")
         self.assertEqual(resubmitted_payment["alasan_tolak"], "")
+
+        approved_status, approved = self.post(
+            "/api/pembayaran/konfirmasi",
+            {"nim": nim},
+            token=admin_token,
+        )
+        self.assertEqual(approved_status, 200)
+        approved_payment = next(item for item in approved["state"]["pembayaran"] if item["nim"] == nim)
+        self.assertEqual(approved_payment["status"], "LUNAS")
+        self.assertEqual(approved_payment["kode_bukti"], "TRX-TEST-2")
+        self.assertTrue(approved_payment["waktu_konfirmasi"])
 
     def test_static_files_cannot_escape_web_directory(self):
         previous_web_dir = web_server.WEB_DIR
@@ -255,7 +328,10 @@ class F1F3WebApiTests(unittest.TestCase):
             token=admin_token,
         )
         self.assertEqual(chg_pin_st, 200)
-        bad_admin_st, _ = self.post("/api/admin/login", {"pin": "1234"})
+        bad_admin_st, _ = self.post(
+            "/api/admin/login",
+            {"id_admin": "ADMIN", "pin": "1234"},
+        )
         self.assertEqual(bad_admin_st, 401)
         admin_token = self.login_admin("9876")
 
@@ -322,8 +398,22 @@ class F1F3WebApiTests(unittest.TestCase):
 
         # Setup student & confirm payment
         nim = "6725301088"
-        self.post("/api/pembayaran", {"nim": nim, "nama": "Siswa Uji", "nominal": 50000}, token=admin_token)
-        self.post("/api/pembayaran/konfirmasi", {"nim": nim, "kode_bukti": "TRX-88"}, token=admin_token)
+        self.post(
+            "/api/pembayaran",
+            {
+                "nim": nim,
+                "nama": "Siswa Uji",
+                "nominal": 50000,
+                "instruksi_pembayaran": "Transfer ke rekening uji.",
+            },
+            token=admin_token,
+        )
+        self.post(
+            "/api/pembayaran/bukti",
+            {"kode_bukti": "TRX-88"},
+            token=self.login_mahasiswa(nim),
+        )
+        self.post("/api/pembayaran/konfirmasi", {"nim": nim}, token=admin_token)
         mhs_token = self.login_mahasiswa(nim)
 
         # Role-filtered /api/state (#4)

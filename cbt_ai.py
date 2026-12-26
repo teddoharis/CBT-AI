@@ -41,8 +41,8 @@ FIELD_UJIAN = [
     "durasi_menit", "waktu_mulai", "waktu_selesai", "boleh_review",
 ]
 FIELD_PEMBAYARAN = [
-    "nim", "nama", "nominal", "kode_bukti",
-    "status", "waktu_konfirmasi", "alasan_tolak",
+    "nim", "nama", "nominal", "instruksi_pembayaran", "kode_bukti",
+    "status", "waktu_pengajuan", "waktu_konfirmasi", "alasan_tolak",
 ]
 FIELD_PIN_MAHASISWA = ["nim", "salt", "hash_pin"]
 FIELD_PIN_ADMIN = ["id_admin", "salt", "hash_pin"]
@@ -726,8 +726,13 @@ def muat_pembayaran(nama_berkas="pembayaran.csv"):
             "nim": nim,
             "nama": baris.get("nama", ""),
             "nominal": baris.get("nominal", "0"),
+            "instruksi_pembayaran": baris.get(
+                "instruksi_pembayaran",
+                "Hubungi Admin Keuangan untuk mendapatkan instruksi pembayaran.",
+            ),
             "kode_bukti": baris.get("kode_bukti", ""),
             "status": baris.get("status", "BELUM").upper(),
+            "waktu_pengajuan": baris.get("waktu_pengajuan", ""),
             "waktu_konfirmasi": baris.get("waktu_konfirmasi", ""),
             "alasan_tolak": baris.get("alasan_tolak", ""),
         }

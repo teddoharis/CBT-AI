@@ -135,24 +135,38 @@
 
     <!-- DASHBOARD DOSEN -->
     <section id="view-dosen" class="hidden">
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title" id="dosen-greeting">Dashboard Dosen</h2>
-            <p class="card-subtitle" id="dosen-subtitle">Kelola soal, token ujian, dan penilaian.</p>
+      <div class="portal-layout">
+        <aside class="portal-sidebar">
+          <div class="portal-sidebar-brand">
+            <span class="portal-role-label">PORTAL DOSEN</span>
+            <strong>CBT-AI</strong>
           </div>
-          <button class="btn btn-outline btn-sm" id="btn-dosen-logout">Keluar Akun</button>
-        </div>
+          <nav class="portal-nav" id="dosen-tabs" aria-label="Navigasi portal dosen">
+            <button type="button" class="tab-btn active" data-dosen-tab="soal" aria-current="page">Bank Soal</button>
+            <button type="button" class="tab-btn" data-dosen-tab="ujian">Ujian &amp; Token</button>
+            <button type="button" class="tab-btn" data-dosen-tab="esai">Koreksi Esai</button>
+            <button type="button" class="tab-btn" data-dosen-tab="rekap">Rekap Nilai</button>
+          </nav>
+          <div class="portal-sidebar-footer">
+            <div class="portal-user-card">
+              <span class="portal-avatar">D</span>
+              <span class="portal-user-name" id="dosen-greeting">Dashboard Dosen</span>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm portal-logout" id="btn-dosen-logout">Keluar Akun</button>
+          </div>
+        </aside>
 
-        <div class="tabs" id="dosen-tabs">
-          <button class="tab-btn active" data-dosen-tab="soal">Bank Soal</button>
-          <button class="tab-btn" data-dosen-tab="ujian">Ujian &amp; Token</button>
-          <button class="tab-btn" data-dosen-tab="esai">Koreksi Esai</button>
-          <button class="tab-btn" data-dosen-tab="rekap">Rekap Nilai</button>
-        </div>
+        <div class="portal-content">
+          <header class="portal-page-heading">
+            <div>
+              <span class="portal-role-label">RUANG KERJA</span>
+              <h1 id="dosen-active-title">Bank Soal</h1>
+              <p class="card-subtitle" id="dosen-subtitle">Buat, cari, dan atur soal untuk ujian.</p>
+            </div>
+          </header>
 
         <!-- TAB BANK SOAL -->
-        <div id="dosen-tab-soal">
+        <div class="card portal-panel" id="dosen-tab-soal">
           <div class="toolbar">
             <div class="toolbar-group" style="flex: 1; min-width: 240px;">
               <input
@@ -178,7 +192,7 @@
         </div>
 
         <!-- TAB UJIAN & TOKEN -->
-        <div id="dosen-tab-ujian" class="hidden">
+        <div class="card portal-panel hidden" id="dosen-tab-ujian">
           <form id="form-buat-ujian" class="form-grid" style="margin-bottom: 22px;">
             <div class="field">
               <label for="input-token-baru">Kode Token Ujian</label>
@@ -224,7 +238,7 @@
         </div>
 
         <!-- TAB KOREKSI ESAI -->
-        <div id="dosen-tab-esai" class="hidden">
+        <div class="card portal-panel hidden" id="dosen-tab-esai">
           <div class="toolbar">
             <div class="toolbar-group">
               <select id="filter-esai-status" style="max-width: 220px;">
@@ -237,7 +251,7 @@
         </div>
 
         <!-- TAB REKAP NILAI -->
-        <div id="dosen-tab-rekap" class="hidden">
+        <div class="card portal-panel hidden" id="dosen-tab-rekap">
           <div class="metrics-grid" id="dosen-rekap-metrics"></div>
           <div class="toolbar" style="justify-content: flex-end;">
             <button type="button" class="btn btn-outline btn-sm" id="btn-export-dosen-rekap">
@@ -245,6 +259,7 @@
             </button>
           </div>
           <div class="table-wrap" id="dosen-rekap-table"></div>
+        </div>
         </div>
       </div>
     </section>
@@ -302,20 +317,41 @@
 
     <!-- DASHBOARD MAHASISWA -->
     <section id="view-mahasiswa" class="hidden">
-      <div class="card" id="mhs-identity-card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Dashboard Mahasiswa</h2>
-            <p class="card-subtitle">Informasi pembayaran, sesi ujian, dan riwayat nilai.</p>
+      <div class="portal-layout">
+        <aside class="portal-sidebar">
+          <div class="portal-sidebar-brand">
+            <span class="portal-role-label">PORTAL MAHASISWA</span>
+            <strong>CBT-AI</strong>
           </div>
-          <button type="button" class="btn btn-outline btn-sm" id="btn-mhs-logout">Keluar Akun</button>
-        </div>
-        <div class="tabs" id="mhs-tabs">
-          <button type="button" class="tab-btn active" data-mhs-tab="ujian">Ujian &amp; Nilai</button>
-          <button type="button" class="tab-btn" data-mhs-tab="pengaturan">Pengaturan Akun</button>
-        </div>
-        <div id="mhs-status-panel" class="hidden"></div>
-      </div>
+          <nav class="portal-nav" id="mhs-tabs" aria-label="Navigasi portal mahasiswa">
+            <button type="button" class="tab-btn active" data-mhs-tab="ujian" aria-current="page">Ujian &amp; Nilai</button>
+            <button type="button" class="tab-btn" data-mhs-tab="pengaturan">Pengaturan Akun</button>
+          </nav>
+          <div class="portal-sidebar-footer">
+            <div class="portal-user-card">
+              <span class="portal-avatar">M</span>
+              <span class="portal-user-details">
+                <strong class="portal-user-name" id="mhs-sidebar-name">Mahasiswa</strong>
+                <span class="portal-user-meta" id="mhs-sidebar-nim">Akun ujian</span>
+              </span>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm portal-logout" id="btn-mhs-logout">Keluar Akun</button>
+          </div>
+        </aside>
+
+        <div class="portal-content">
+          <header class="portal-page-heading">
+            <div>
+              <span class="portal-role-label">DASHBOARD</span>
+              <h1 id="mhs-active-title">Ujian &amp; Nilai</h1>
+              <p class="card-subtitle" id="mhs-page-subtitle">Status pembayaran, sesi ujian, dan hasil belajar Anda.</p>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm hidden" id="btn-refresh-pembayaran">Perbarui Status</button>
+          </header>
+
+          <div class="card" id="mhs-identity-card">
+            <div id="mhs-status-panel" class="hidden"></div>
+          </div>
 
       <div id="mhs-tab-ujian">
         <div class="card hidden" id="mhs-token-card">
@@ -452,6 +488,7 @@
           </form>
         </div>
       </div>
+      </div>
     </section>
 
     <!-- LOGIN ADMIN -->
@@ -460,23 +497,27 @@
         <div class="card-header">
           <div>
             <h2 class="card-title">Masuk Admin</h2>
-            <p class="card-subtitle">Masukkan PIN Admin untuk mengakses panel administrasi (maksimal 3 kali percobaan).</p>
+            <p class="card-subtitle">Masukkan ID Admin dan PIN untuk mengakses panel administrasi (maksimal 3 kali percobaan).</p>
           </div>
         </div>
         <form id="form-login-admin" class="form-grid">
           <div class="field full">
+            <label for="login-id-admin">ID Admin</label>
+            <input type="text" id="login-id-admin" value="ADMIN" placeholder="ID Admin" autocomplete="username" autocapitalize="characters" required />
+          </div>
+          <div class="field full">
             <label for="login-pin-admin">PIN Admin</label>
-            <input type="password" id="login-pin-admin" placeholder="Masukkan PIN 4 digit" required />
+            <input type="password" id="login-pin-admin" placeholder="Masukkan PIN Admin" autocomplete="current-password" required />
           </div>
           <div class="field full">
             <button type="submit" class="btn btn-gold">Masuk ke Panel Admin</button>
           </div>
         </form>
         <div class="hint-box" id="admin-login-hint">
-          <div class="quick-fill-label">Isi cepat PIN admin bawaan:</div>
+          <div class="quick-fill-label">Akun admin bawaan:</div>
           <div class="quick-fill-list">
             <button type="button" class="btn btn-outline btn-sm quick-fill-btn" id="btn-fill-admin-pin">
-              <strong>Admin</strong> <span>(PIN 1234)</span>
+              <strong>ADMIN</strong> <span>(PIN 1234)</span>
             </button>
           </div>
         </div>
@@ -485,23 +526,43 @@
 
     <!-- PORTAL ADMIN -->
     <section id="view-admin" class="hidden">
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Panel Administrasi CBT-AI</h2>
-            <p class="card-subtitle">Keputusan bukti pembayaran mahasiswa, akun dosen, dan monitoring ujian.</p>
+      <div class="portal-layout">
+        <aside class="portal-sidebar">
+          <div class="portal-sidebar-brand">
+            <span class="portal-role-label">PORTAL ADMIN</span>
+            <strong>CBT-AI</strong>
           </div>
-          <button type="button" class="btn btn-outline btn-sm" id="btn-admin-logout">Keluar Akun</button>
-        </div>
+          <nav class="portal-nav" id="admin-tabs" aria-label="Navigasi portal admin">
+            <button type="button" class="tab-btn active" data-admin-tab="pembayaran" aria-current="page">Pembayaran Mahasiswa</button>
+            <button type="button" class="tab-btn" data-admin-tab="dosen">Akun Dosen</button>
+            <button type="button" class="tab-btn" data-admin-tab="monitoring">Monitoring Ujian &amp; Nilai</button>
+          </nav>
+          <div class="portal-sidebar-footer">
+            <div class="portal-user-card">
+              <span class="portal-avatar">A</span>
+              <span class="portal-user-details">
+                <strong class="portal-user-name">Administrator</strong>
+                <span class="portal-user-meta">ID: ADMIN</span>
+              </span>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm portal-logout" id="btn-admin-logout">Keluar Akun</button>
+          </div>
+        </aside>
 
-        <div class="tabs" id="admin-tabs">
-          <button class="tab-btn active" data-admin-tab="pembayaran">Pembayaran Mahasiswa</button>
-          <button class="tab-btn" data-admin-tab="dosen">Akun Dosen</button>
-          <button class="tab-btn" data-admin-tab="monitoring">Monitoring Ujian &amp; Nilai</button>
-        </div>
-
+        <div class="portal-content">
+          <header class="portal-page-heading">
+            <div>
+              <span class="portal-role-label">PUSAT KENDALI</span>
+              <h1 id="admin-active-title">Pembayaran Mahasiswa</h1>
+              <p class="card-subtitle" id="admin-page-subtitle">Buat tagihan dan verifikasi pengajuan pembayaran.</p>
+            </div>
+          </header>
         <!-- TAB PEMBAYARAN -->
-        <div id="admin-tab-pembayaran">
+        <div class="card portal-panel" id="admin-tab-pembayaran">
+          <p class="card-subtitle" style="margin-bottom: 16px;">
+            Tambahkan tagihan beserta instruksi transfer. Mahasiswa mengirim nomor referensi transaksi;
+            verifikasi pembayaran hanya tersedia setelah pengajuan masuk.
+          </p>
           <form id="form-tambah-tagihan" class="form-grid" style="margin-bottom: 22px;">
             <div class="field">
               <label for="admin-bayar-nim">NIM Mahasiswa</label>
@@ -515,6 +576,10 @@
               <label for="admin-bayar-nominal">Nominal (Rp)</label>
               <input type="number" id="admin-bayar-nominal" value="50000" min="0" required />
             </div>
+            <div class="field" style="grid-column: 1 / -1;">
+              <label for="admin-bayar-instruksi">Instruksi Pembayaran</label>
+              <textarea id="admin-bayar-instruksi" rows="3" placeholder="Contoh: Transfer Rp50.000 ke Bank ... atas nama ... lalu masukkan nomor referensi transaksi." required></textarea>
+            </div>
             <div class="field" style="justify-content: flex-end;">
               <label>&nbsp;</label>
               <button type="submit" class="btn btn-gold">+ Tambah Tagihan</button>
@@ -524,7 +589,7 @@
         </div>
 
         <!-- TAB AKUN DOSEN -->
-        <div id="admin-tab-dosen" class="hidden">
+        <div class="card portal-panel hidden" id="admin-tab-dosen">
           <form id="form-tambah-dosen" class="form-grid" style="margin-bottom: 22px;">
             <div class="field">
               <label for="admin-dosen-id">ID Dosen</label>
@@ -565,7 +630,7 @@
         </div>
 
         <!-- TAB MONITORING -->
-        <div id="admin-tab-monitoring" class="hidden">
+        <div class="card portal-panel hidden" id="admin-tab-monitoring">
           <h3 style="margin: 0 0 10px; font-size: 15px;">Daftar Ujian Terdaftar</h3>
           <div class="table-wrap" id="admin-ujian-table" style="margin-bottom: 24px;"></div>
           <div class="toolbar" style="margin-bottom: 10px;">
@@ -575,6 +640,7 @@
             </button>
           </div>
           <div class="table-wrap" id="admin-rekap-table"></div>
+        </div>
         </div>
       </div>
     </section>

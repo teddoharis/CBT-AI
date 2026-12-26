@@ -13,6 +13,9 @@ CREATE TABLE IF NOT EXISTS public.cbt_tables (
 -- yang otomatis melewati RLS.
 ALTER TABLE public.cbt_tables ENABLE ROW LEVEL SECURITY;
 
+-- Beri hak akses eksplisit ke role backend (service_role) saja.
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.cbt_tables TO service_role;
+
 -- Tabel yang otomatis disimpan di cbt_tables saat backend berjalan:
 --   akun_dosen, bank_soal, ujian, pembayaran,
 --   pin_mahasiswa, pin_admin, sesi_ujian, jawaban_esai, rekap_nilai
