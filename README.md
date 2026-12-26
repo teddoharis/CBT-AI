@@ -44,6 +44,7 @@ Pilih peran Dosen, Mahasiswa, atau Admin dari menu utama. Data yang digunakan be
 - Melihat tagihan dan instruksi transfer, lalu mengirim nomor referensi transaksi (teks, tanpa unggah berkas) untuk diverifikasi.
 - Memantau status pengajuan pembayaran dan mengirim ulang setelah penolakan disertai alasan.
 - Mengikuti ujian dengan token jika pembayaran telah lunas dan ujian tersedia.
+- Membaca dan menyetujui peraturan sebelum sesi dimulai; untuk sesi baru waktu berjalan setelah tombol mulai ditekan, sedangkan sesi yang dilanjutkan tetap berjalan.
 - Melihat riwayat ujian; nilai akhir ditampilkan setelah semua esai selesai dikoreksi.
 - Mengatur PIN akun.
 
@@ -61,6 +62,7 @@ Pilih peran Dosen, Mahasiswa, atau Admin dari menu utama. Data yang digunakan be
 - Bobot soal harus bilangan bulat dari 1 sampai 100.
 - NIM untuk tagihan baru harus tepat 10 angka. Data mahasiswa lama tetap tersimpan dan dapat digunakan.
 - Nominal tagihan harus bilangan bulat lebih besar dari 0. Pengajuan menyimpan waktu pengiriman dan waktu keputusan Admin; alasan penolakan wajib diisi.
+- Pindah tab/jendela atau keluar dari layar penuh saat ujian dihitung sebagai pelanggaran. Setelah 3 pelanggaran, jawaban dikirim otomatis.
 - Soal dan urutan pilihan ganda diacak untuk sesi ujian. Jawaban tetap dinilai berdasarkan kunci aslinya.
 - Hasil esai berstatus menunggu koreksi sampai dosen menyelesaikan penilaian.
 

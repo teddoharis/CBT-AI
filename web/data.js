@@ -1937,6 +1937,27 @@
     } catch (_) {}
   }
 
+  function tampilkanPeraturanUjian(token) {
+    const dialog = $("exam-rules-dialog");
+    const checkbox = $("exam-rules-accepted");
+    const startButton = $("exam-rules-start");
+    if (dialog.open) return Promise.resolve(false);
+
+    $("exam-rules-token").textContent = token;
+    checkbox.checked = false;
+    startButton.disabled = true;
+    dialog.returnValue = "";
+
+    return new Promise((resolve) => {
+      dialog.addEventListener(
+        "close",
+        () => resolve(dialog.returnValue === "mulai" && checkbox.checked),
+        { once: true }
+      );
+      dialog.showModal();
+    });
+  }
+
   async function handleMulaiUjian(e) {
     e.preventDefault();
     const token = $("input-mhs-token").value.trim().toUpperCase();
@@ -1954,6 +1975,9 @@
       toast(`Anda sudah menyelesaikan ujian dengan token ${token}.`, true);
       return;
     }
+
+    const menyetujui = await tampilkanPeraturanUjian(token);
+    if (!menyetujui) return;
 
     if (app.liveServer) {
       try {
@@ -2645,6 +2669,9 @@
       });
     });
     $("form-mulai-ujian").addEventListener("submit", handleMulaiUjian);
+    $("exam-rules-accepted").addEventListener("change", (e) => {
+      $("exam-rules-start").disabled = !e.target.checked;
+    });
 
     $("exam-nav-pills").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-exam-goto]");

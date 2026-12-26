@@ -374,7 +374,7 @@
                 style="max-width: 280px;"
                 required
               />
-              <button type="submit" class="btn btn-gold">Validasi &amp; Mulai Ujian</button>
+              <button type="submit" class="btn btn-gold">Lihat Peraturan</button>
             </div>
           </form>
           <div class="hint-box" id="mhs-token-hint">
@@ -389,6 +389,30 @@
             </div>
           </div>
         </div>
+
+        <dialog id="exam-rules-dialog" class="exam-rules-dialog" aria-labelledby="exam-rules-title">
+          <form method="dialog" id="exam-rules-form">
+            <h2 id="exam-rules-title">Peraturan Mengerjakan Ujian</h2>
+            <p class="card-subtitle">Token ujian: <strong id="exam-rules-token"></strong></p>
+            <ol class="exam-rules-list">
+              <li>Untuk sesi baru, waktu mulai berjalan setelah tombol mulai ditekan. Saat melanjutkan sesi aktif, waktu yang tersisa tetap berjalan dan tidak dapat dijeda.</li>
+              <li>Kerjakan ujian secara mandiri dan tetap pada halaman ujian.</li>
+              <li>Pindah tab/jendela atau keluar dari layar penuh dihitung sebagai pelanggaran.</li>
+              <li>Jika pelanggaran mencapai 3 kali, jawaban akan dikirim otomatis.</li>
+              <li>Gunakan tombol navigasi untuk berpindah soal dan tombol kirim untuk menyelesaikan ujian.</li>
+            </ol>
+            <label class="exam-rules-ack">
+              <input type="checkbox" id="exam-rules-accepted" />
+              <span>Saya telah membaca dan memahami peraturan ujian.</span>
+            </label>
+            <div class="exam-rules-actions">
+              <button type="submit" class="btn btn-outline" value="batal">Belum Siap</button>
+              <button type="submit" class="btn btn-gold" id="exam-rules-start" value="mulai" disabled>
+                Saya Siap, Mulai Ujian
+              </button>
+            </div>
+          </form>
+        </dialog>
 
       <!-- RUANG KERJA UJIAN -->
       <div class="card hidden" id="mhs-exam-workspace">
