@@ -19,10 +19,12 @@ import urllib.request
 
 
 def _get_url():
+    """Mengambil URL Supabase dari environment dan menormalkan garis akhirnya."""
     return os.environ.get("SUPABASE_URL", "").strip().strip('"').strip("'").rstrip("/")
 
 
 def _get_key():
+    """Mengambil kunci API Supabase dari nama environment yang didukung."""
     raw = (
         os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
         or os.environ.get("SUPABASE_KEY", "").strip()
@@ -32,6 +34,7 @@ def _get_key():
 
 
 def _get_table():
+    """Mengembalikan nama tabel PostgREST yang dikonfigurasi."""
     return os.environ.get("SUPABASE_TABLE", "cbt_tables").strip() or "cbt_tables"
 
 
@@ -54,6 +57,7 @@ def table_key_for(nama_berkas):
 
 
 def _headers(extra=None):
+    """Menyusun header autentikasi dan header tambahan untuk permintaan Supabase."""
     key = _get_key()
     headers = {
         "apikey": key,
@@ -69,6 +73,7 @@ def _headers(extra=None):
 
 
 def _normalize_row_dict(row):
+    """Menormalkan nilai satu baris Supabase menjadi teks tanpa spasi tepi."""
     return {
         k: ("" if v is None else str(v).strip())
         for k, v in row.items()

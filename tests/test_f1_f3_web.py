@@ -5,9 +5,11 @@ import tempfile
 import threading
 import unittest
 from datetime import datetime, timedelta
+from http.client import HTTPConnection
 from http.server import HTTPServer
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from unittest.mock import patch
 
 import cbt_ai
 import web_server
@@ -17,6 +19,7 @@ from web_server import SESSIONS, CBTRequestHandler
 class F1F3WebApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        """Menyalakan satu server HTTP uji untuk seluruh metode tes."""
         cls.server = HTTPServer(("127.0.0.1", 0), CBTRequestHandler)
         cls.server_thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.server_thread.start()
@@ -24,11 +27,13 @@ class F1F3WebApiTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        """Menghentikan server HTTP uji setelah seluruh tes selesai."""
         cls.server.shutdown()
         cls.server.server_close()
         cls.server_thread.join()
 
     def setUp(self):
+        """Menyiapkan direktori data terisolasi, sesi kosong, dan akun dosen uji."""
         self.temp_dir = tempfile.TemporaryDirectory()
         self.previous_cwd = os.getcwd()
         self.previous_base_dir = cbt_ai.BASE_DIR
@@ -41,18 +46,44 @@ class F1F3WebApiTests(unittest.TestCase):
         })
 
     def tearDown(self):
+        """Memulihkan direktori kerja dan data global setelah setiap tes."""
         os.chdir(self.previous_cwd)
         cbt_ai.BASE_DIR = self.previous_base_dir
         SESSIONS.clear()
         self.temp_dir.cleanup()
 
     def post(self, path, payload, token=None):
+        """Mengirim permintaan POST JSON dan mengembalikan status serta respons."""
         return self.request("POST", path, payload, token=token)
 
+    def post_raw(self, path, body, content_length=None):
+        """Mengirim body POST mentah untuk menguji penanganan payload tidak valid."""
+        return self.request_raw("POST", path, body, content_length=content_length)
+
+    def request_raw(self, method, path, body, content_length=None, token=None):
+        """Mengirim request dengan body mentah, panjang opsional, dan token sesi."""
+        connection = HTTPConnection("127.0.0.1", self.server.server_port)
+        headers = {"Content-Type": "application/json"}
+        if content_length is not None:
+            headers["Content-Length"] = str(content_length)
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        try:
+            connection.request(method, path, body=body, headers=headers)
+            response = connection.getresponse()
+            try:
+                return response.status, json.loads(response.read().decode("utf-8"))
+            finally:
+                response.close()
+        finally:
+            connection.close()
+
     def get(self, path, token=None):
+        """Mengirim permintaan GET dan mengembalikan status serta respons JSON."""
         return self.request("GET", path, None, token=token)
 
     def request(self, method, path, payload=None, token=None):
+        """Mengirim permintaan HTTP uji dengan payload dan token opsional."""
         headers = {}
         data = None
         if payload is not None:
@@ -79,21 +110,25 @@ class F1F3WebApiTests(unittest.TestCase):
                 error.close()
 
     def login_admin(self, pin="1234"):
+        """Masuk sebagai Admin dan mengembalikan token sesi hasil login."""
         status, res = self.post("/api/admin/login", {"id_admin": "ADMIN", "pin": pin})
         self.assertEqual(status, 200)
         return res["token"]
 
     def login_dosen(self, id_dosen="D01", pin="4821"):
+        """Masuk sebagai dosen uji dan mengembalikan token sesinya."""
         status, res = self.post("/api/dosen/login", {"id_dosen": id_dosen, "pin": pin})
         self.assertEqual(status, 200)
         return res["token"]
 
     def login_mahasiswa(self, nim, pin=None):
+        """Masuk sebagai mahasiswa uji dengan PIN yang diberikan atau PIN awal."""
         status, res = self.post("/api/mahasiswa/login", {"nim": nim, "pin": pin or nim[::-1]})
         self.assertEqual(status, 200)
         return res["token"]
 
     def test_sample_question_import_is_integrated_and_idempotent(self):
+        """Memastikan soal contoh terintegrasi dan impor berulang tidak menggandakan soal."""
         bank_soal = []
 
         self.assertEqual(cbt_ai.impor_soal_contoh(bank_soal, "D01"), 4)
@@ -102,6 +137,7 @@ class F1F3WebApiTests(unittest.TestCase):
         self.assertTrue(all(soal["id_dosen"] == "D01" for soal in bank_soal))
 
     def test_sample_question_import_api_uses_integrated_data(self):
+        """Memastikan endpoint impor soal memakai sumber data contoh terintegrasi."""
         dosen_token = self.login_dosen()
 
         status, response = self.post(
@@ -117,12 +153,14 @@ class F1F3WebApiTests(unittest.TestCase):
         self.assertEqual(response["imported"], 0)
 
     def test_practice_tokens_are_integrated_without_token_folder(self):
+        """Memastikan token latihan tersedia tanpa direktori token terpisah."""
         self.assertEqual(
             cbt_ai.muat_token_valid(),
             ["CBT2026A", "CBT2026B"],
         )
 
     def test_admin_login_requires_id_and_pin(self):
+        """Memastikan login Admin memerlukan ID yang benar dan PIN yang valid."""
         wrong_id_status, _ = self.post(
             "/api/admin/login",
             {"id_admin": "ADMIN-OTHER", "pin": "1234"},
@@ -141,7 +179,47 @@ class F1F3WebApiTests(unittest.TestCase):
         admin_token = self.login_admin()
         self.assertTrue(admin_token)
 
+    def test_malformed_post_bodies_return_bad_request(self):
+        """Memastikan JSON rusak, UTF-8 invalid, payload non-object, dan panjang invalid ditolak."""
+        for body in (b"{", b"\xff", b"[]"):
+            with self.subTest(body=body):
+                status, response = self.post_raw("/api/admin/login", body)
+                self.assertEqual(status, 400)
+                self.assertIn("error", response)
+
+        status, response = self.post_raw(
+            "/api/admin/login",
+            b"",
+            content_length="bukan-angka",
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("error", response)
+
+        negative_length_status, _ = self.post_raw(
+            "/api/admin/login",
+            b"",
+            content_length="-1",
+        )
+        self.assertEqual(negative_length_status, 400)
+
+        admin_token = self.login_admin()
+        put_status, _ = self.request_raw(
+            "PUT",
+            "/api/soal/1",
+            b"{",
+            token=admin_token,
+        )
+        self.assertEqual(put_status, 400)
+        patch_status, _ = self.request_raw(
+            "PATCH",
+            "/api/ujian/TEST01",
+            b"{",
+            token=admin_token,
+        )
+        self.assertEqual(patch_status, 400)
+
     def test_token_format_and_question_weight_bounds(self):
+        """Memastikan validasi token ujian dan rentang bobot berlaku di API."""
         # Unauthenticated write is rejected (#1)
         unauth_status, _ = self.post(
             "/api/ujian",
@@ -198,6 +276,7 @@ class F1F3WebApiTests(unittest.TestCase):
         self.assertEqual(invalid_update_status, 400)
 
     def test_new_payment_requires_ten_digit_nim_and_rejected_proof_can_be_resubmitted(self):
+        """Memastikan tagihan valid, penolakan beralasan, dan pengajuan ulang mahasiswa."""
         admin_token = self.login_admin()
 
         invalid_nim_status, _ = self.post(
@@ -303,6 +382,7 @@ class F1F3WebApiTests(unittest.TestCase):
         self.assertTrue(approved_payment["waktu_konfirmasi"])
 
     def test_payment_amount_must_be_positive_and_admin_can_edit_or_cancel_safe_invoices(self):
+        """Memastikan nominal positif dan pembatasan ubah/batal tagihan lewat API."""
         admin_token = self.login_admin()
         nim = "6725301097"
         base_payment = {
@@ -376,7 +456,54 @@ class F1F3WebApiTests(unittest.TestCase):
         self.assertEqual(canceled_status, 200)
         self.assertNotIn(cancellable_nim, [item["nim"] for item in canceled["state"]["pembayaran"]])
 
+    def test_payment_api_returns_server_error_when_storage_fails(self):
+        """Memastikan kegagalan penyimpanan pembayaran menghasilkan respons HTTP 500."""
+        admin_token = self.login_admin()
+        with patch.object(
+            cbt_ai,
+            "simpan_pembayaran",
+            side_effect=RuntimeError("storage gagal"),
+        ):
+            with self.assertLogs("web_server", level="ERROR"):
+                status, response = self.post(
+                    "/api/pembayaran",
+                    {
+                        "nim": "6725301095",
+                        "nama": "Mahasiswa Uji",
+                        "nominal": "50000",
+                        "instruksi_pembayaran": "Transfer ke rekening uji.",
+                    },
+                    token=admin_token,
+                )
+
+        self.assertEqual(status, 500)
+        self.assertEqual(response["error"], "Data pembayaran gagal disimpan.")
+
+    def test_payment_api_returns_server_error_when_storage_read_fails(self):
+        """Memastikan kegagalan membaca data pembayaran menghasilkan respons HTTP 500."""
+        admin_token = self.login_admin()
+        with patch.object(
+            cbt_ai,
+            "muat_pembayaran",
+            side_effect=RuntimeError("storage tidak tersedia"),
+        ):
+            with self.assertLogs("web_server", level="ERROR"):
+                status, response = self.post(
+                    "/api/pembayaran",
+                    {
+                        "nim": "6725301094",
+                        "nama": "Mahasiswa Uji",
+                        "nominal": "50000",
+                        "instruksi_pembayaran": "Transfer ke rekening uji.",
+                    },
+                    token=admin_token,
+                )
+
+        self.assertEqual(status, 500)
+        self.assertEqual(response["error"], "Data pembayaran gagal dimuat.")
+
     def test_static_files_cannot_escape_web_directory(self):
+        """Memastikan path traversal tidak dapat membaca berkas di luar folder web."""
         previous_web_dir = web_server.WEB_DIR
         temp_root = tempfile.mkdtemp()
         web_root = os.path.join(temp_root, "web")
@@ -397,6 +524,7 @@ class F1F3WebApiTests(unittest.TestCase):
             shutil.rmtree(temp_root)
 
     def test_hashed_pins_role_filtered_state_schedule_autosave_and_review(self):
+        """Memastikan hash PIN, pemfilteran peran, jadwal, autosave, dan review ujian."""
         admin_token = self.login_admin("1234")
         # Admin PIN change (#2)
         chg_pin_st, _ = self.post(

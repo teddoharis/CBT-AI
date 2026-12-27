@@ -1,4 +1,5 @@
 import json
+import logging
 import mimetypes
 import os
 import re
@@ -19,9 +20,11 @@ NIM_PATTERN = re.compile(r"[0-9]{10}")
 
 _SESSION_LOCK = threading.Lock()
 SESSIONS = {}
+LOGGER = logging.getLogger(__name__)
 
 
 def _buat_sesi_auth(role, user_id):
+    """Membuat token sesi acak dan menyimpan peran serta ID penggunanya."""
     token = secrets.token_urlsafe(32)
     with _SESSION_LOCK:
         SESSIONS[token] = {
@@ -33,6 +36,7 @@ def _buat_sesi_auth(role, user_id):
 
 
 def _hapus_sesi_auth(token):
+    """Menghapus sesi autentikasi jika token tersebut masih terdaftar."""
     if not token:
         return
     with _SESSION_LOCK:
@@ -40,6 +44,7 @@ def _hapus_sesi_auth(token):
 
 
 def _ambil_sesi_auth(headers):
+    """Mengambil token Bearer dan salinan sesi dari header HTTP."""
     auth = headers.get("Authorization", "")
     if not auth.startswith("Bearer "):
         return None, None
@@ -52,6 +57,7 @@ def _ambil_sesi_auth(headers):
 
 
 def _bobot_valid(data, default):
+    """Memvalidasi bobot soal sebagai bilangan bulat dalam rentang 1–100."""
     nilai = data.get("bobot")
     if nilai is None or nilai == "":
         return default
@@ -69,6 +75,7 @@ def _bobot_valid(data, default):
 
 
 def _nominal_pembayaran_valid(nilai):
+    """Mengembalikan nominal positif yang valid atau None untuk input tidak sah."""
     if isinstance(nilai, bool):
         return None
     if not isinstance(nilai, (int, str)):
@@ -84,6 +91,7 @@ def _nominal_pembayaran_valid(nilai):
 
 
 def _parse_iso_datetime(teks):
+    """Mengubah waktu ISO menjadi format input tanggal, atau None jika tidak valid."""
     nilai = str(teks or "").strip()
     if not nilai:
         return ""
@@ -95,6 +103,7 @@ def _parse_iso_datetime(teks):
 
 
 def _strip_kunci_soal(soal):
+    """Menyalin soal tanpa kunci jawaban untuk dikirim ke pengguna."""
     salinan = dict(soal)
     salinan.pop("kunci", None)
     return salinan
@@ -191,6 +200,7 @@ def _kumpulkan_state(sesi=None):
 
 
 def _pilih_soal_ujian(token, daftar_ujian, bank_soal):
+    """Memilih soal dan metadata ujian, atau mengembalikan status serta pesan error."""
     if token in daftar_ujian:
         ujian = daftar_ujian[token]
         ok, pesan = cbt_ai.cek_jadwal_ujian(ujian)
@@ -216,9 +226,11 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
     """Handler HTTP untuk menyajikan antarmuka web dan API CSV CBT-AI."""
 
     def log_message(self, format, *args):
+        """Menonaktifkan log bawaan HTTP server untuk setiap permintaan."""
         return
 
     def _send_json(self, status, payload):
+        """Mengirim payload JSON dengan status HTTP dan header tanpa cache."""
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -228,13 +240,65 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _read_json(self):
-        length = int(self.headers.get("Content-Length", "0") or 0)
+        """Membaca dan mendekode body permintaan JSON."""
+        try:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+        except ValueError as exc:
+            raise ValueError("Content-Length tidak valid.") from exc
+        if length < 0:
+            raise ValueError("Content-Length tidak boleh negatif.")
         if length <= 0:
             return {}
-        raw = self.rfile.read(length).decode("utf-8")
-        return json.loads(raw)
+        try:
+            raw = self.rfile.read(length).decode("utf-8")
+            data = json.loads(raw)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("Body harus berupa JSON UTF-8 yang valid.") from exc
+        if not isinstance(data, dict):
+            raise ValueError("Payload JSON harus berupa object.")
+        return data
+
+    def _save_payment_data(self, daftar):
+        """Menyimpan data pembayaran atau mengirim respons error yang terkontrol."""
+        try:
+            cbt_ai.simpan_pembayaran(daftar)
+        except (OSError, RuntimeError):
+            LOGGER.exception("Gagal menyimpan data pembayaran.")
+            self._send_json(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"error": "Data pembayaran gagal disimpan."},
+            )
+            return False
+        return True
+
+    def _load_payment_data(self):
+        """Memuat data pembayaran atau mengirim respons error yang terkontrol."""
+        try:
+            return cbt_ai.muat_pembayaran()
+        except (OSError, RuntimeError):
+            LOGGER.exception("Gagal memuat data pembayaran.")
+            self._send_json(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"error": "Data pembayaran gagal dimuat."},
+            )
+            return None
+
+    def _send_payment_state(self, status, sesi):
+        """Mengirim state terbaru atau melaporkan kegagalan memuat state."""
+        try:
+            state = _kumpulkan_state(sesi)
+        except (OSError, RuntimeError):
+            LOGGER.exception("Data pembayaran tersimpan, tetapi state gagal dimuat.")
+            self._send_json(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"error": "Data tersimpan, tetapi state terbaru gagal dimuat."},
+            )
+            return False
+        self._send_json(status, {"state": state})
+        return True
 
     def _require_role(self, *allowed_roles):
+        """Memastikan permintaan memiliki sesi aktif dengan peran yang diizinkan."""
         _, sesi = _ambil_sesi_auth(self.headers)
         if sesi is None:
             self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "Sesi login diperlukan atau telah berakhir."})
@@ -245,6 +309,7 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
         return sesi
 
     def _serve_static(self, rel_path):
+        """Menyajikan berkas web setelah memastikan path tetap di dalam direktori web."""
         clean_path = rel_path.lstrip("/")
         if clean_path in ("", "index.html"):
             clean_path = "body.html"
@@ -272,6 +337,7 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        """Menangani permintaan GET untuk state API dan berkas antarmuka web."""
         parsed = urlparse(self.path)
         if parsed.path == "/api/state":
             _, sesi = _ambil_sesi_auth(self.headers)
@@ -346,11 +412,12 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
         self._serve_static(unquote(parsed.path))
 
     def do_POST(self):
+        """Menangani login dan operasi API yang membuat atau mengubah data CBT."""
         parsed = urlparse(self.path)
         try:
             data = self._read_json()
-        except json.JSONDecodeError:
-            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Payload JSON tidak valid."})
+        except ValueError:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Header atau payload JSON tidak valid."})
             return
 
         path = parsed.path
@@ -654,7 +721,9 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
                     )
                 })
                 return
-            daftar = cbt_ai.muat_pembayaran()
+            daftar = self._load_payment_data()
+            if daftar is None:
+                return
             if nim in daftar:
                 self._send_json(HTTPStatus.CONFLICT, {"error": "NIM sudah terdaftar di data pembayaran."})
                 return
@@ -669,8 +738,9 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
                 "waktu_konfirmasi": "",
                 "alasan_tolak": "",
             }
-            cbt_ai.simpan_pembayaran(daftar)
-            self._send_json(HTTPStatus.CREATED, {"state": _kumpulkan_state(sesi)})
+            if not self._save_payment_data(daftar):
+                return
+            self._send_payment_state(HTTPStatus.CREATED, sesi)
             return
 
         if path == "/api/pembayaran/ubah":
@@ -686,7 +756,9 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
                     "error": "Nama, instruksi pembayaran, dan nominal positif wajib diisi."
                 })
                 return
-            daftar = cbt_ai.muat_pembayaran()
+            daftar = self._load_payment_data()
+            if daftar is None:
+                return
             if nim not in daftar:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "Tagihan mahasiswa tidak ditemukan."})
                 return
@@ -698,8 +770,9 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
             daftar[nim]["nama"] = nama
             daftar[nim]["nominal"] = str(nominal)
             daftar[nim]["instruksi_pembayaran"] = instruksi_pembayaran
-            cbt_ai.simpan_pembayaran(daftar)
-            self._send_json(HTTPStatus.OK, {"state": _kumpulkan_state(sesi)})
+            if not self._save_payment_data(daftar):
+                return
+            self._send_payment_state(HTTPStatus.OK, sesi)
             return
 
         if path == "/api/pembayaran/batal":
@@ -707,7 +780,9 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
             if not sesi:
                 return
             nim = str(data.get("nim", "")).strip()
-            daftar = cbt_ai.muat_pembayaran()
+            daftar = self._load_payment_data()
+            if daftar is None:
+                return
             if nim not in daftar:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "Tagihan mahasiswa tidak ditemukan."})
                 return
@@ -718,8 +793,9 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
                 })
                 return
             del daftar[nim]
-            cbt_ai.simpan_pembayaran(daftar)
-            self._send_json(HTTPStatus.OK, {"state": _kumpulkan_state(sesi)})
+            if not self._save_payment_data(daftar):
+                return
+            self._send_payment_state(HTTPStatus.OK, sesi)
             return
 
         if path == "/api/pembayaran/bukti":
@@ -733,7 +809,9 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
                     "error": "Nomor referensi transaksi wajib diisi."
                 })
                 return
-            daftar = cbt_ai.muat_pembayaran()
+            daftar = self._load_payment_data()
+            if daftar is None:
+                return
             if nim not in daftar:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "NIM tidak ditemukan."})
                 return
@@ -747,8 +825,9 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
             daftar[nim]["waktu_pengajuan"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             daftar[nim]["waktu_konfirmasi"] = ""
             daftar[nim]["alasan_tolak"] = ""
-            cbt_ai.simpan_pembayaran(daftar)
-            self._send_json(HTTPStatus.OK, {"state": _kumpulkan_state(sesi)})
+            if not self._save_payment_data(daftar):
+                return
+            self._send_payment_state(HTTPStatus.OK, sesi)
             return
 
         if path == "/api/pembayaran/keputusan":
@@ -764,7 +843,9 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
             if not alasan_tolak:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Alasan penolakan wajib diisi."})
                 return
-            daftar = cbt_ai.muat_pembayaran()
+            daftar = self._load_payment_data()
+            if daftar is None:
+                return
             if nim not in daftar:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "NIM tidak ditemukan."})
                 return
@@ -774,8 +855,9 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
             daftar[nim]["status"] = "DITOLAK"
             daftar[nim]["waktu_konfirmasi"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             daftar[nim]["alasan_tolak"] = alasan_tolak
-            cbt_ai.simpan_pembayaran(daftar)
-            self._send_json(HTTPStatus.OK, {"state": _kumpulkan_state(sesi)})
+            if not self._save_payment_data(daftar):
+                return
+            self._send_payment_state(HTTPStatus.OK, sesi)
             return
 
         if path == "/api/pembayaran/konfirmasi":
@@ -783,7 +865,9 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
             if not sesi:
                 return
             nim = str(data.get("nim", "")).strip()
-            daftar = cbt_ai.muat_pembayaran()
+            daftar = self._load_payment_data()
+            if daftar is None:
+                return
             if nim not in daftar:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "NIM tidak ditemukan."})
                 return
@@ -800,8 +884,9 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
             daftar[nim]["status"] = "LUNAS"
             daftar[nim]["waktu_konfirmasi"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             daftar[nim]["alasan_tolak"] = ""
-            cbt_ai.simpan_pembayaran(daftar)
-            self._send_json(HTTPStatus.OK, {"state": _kumpulkan_state(sesi)})
+            if not self._save_payment_data(daftar):
+                return
+            self._send_payment_state(HTTPStatus.OK, sesi)
             return
 
         if path == "/api/admin/dosen":
@@ -1068,6 +1153,7 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint tidak ditemukan."})
 
     def do_PUT(self):
+        """Menangani pembaruan soal melalui endpoint PUT."""
         parsed = urlparse(self.path)
         if not parsed.path.startswith("/api/soal/"):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint tidak ditemukan."})
@@ -1080,7 +1166,7 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
         try:
             id_soal = int(parsed.path.rsplit("/", 1)[-1])
             data = self._read_json()
-        except (ValueError, json.JSONDecodeError):
+        except ValueError:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Data atau ID soal tidak valid."})
             return
 
@@ -1123,6 +1209,7 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "Soal tidak ditemukan."})
 
     def do_PATCH(self):
+        """Menangani perubahan status atau pengaturan ujian melalui PATCH."""
         parsed = urlparse(self.path)
         if not parsed.path.startswith("/api/ujian/"):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint tidak ditemukan."})
@@ -1135,8 +1222,9 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
         token = unquote(parsed.path.rsplit("/", 1)[-1]).strip().upper()
         try:
             data = self._read_json()
-        except json.JSONDecodeError:
-            data = {}
+        except ValueError:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Payload JSON tidak valid."})
+            return
         id_dosen = sesi["user_id"] if sesi["role"] == "dosen" else str(data.get("id_dosen", "")).strip().upper()
 
         daftar_ujian = cbt_ai.muat_ujian()
@@ -1157,6 +1245,7 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
         self._send_json(HTTPStatus.OK, {"state": _kumpulkan_state(sesi)})
 
     def do_DELETE(self):
+        """Menangani penghapusan soal melalui endpoint DELETE."""
         parsed = urlparse(self.path)
         if not parsed.path.startswith("/api/soal/"):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint tidak ditemukan."})
@@ -1169,7 +1258,7 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
         try:
             id_soal = int(parsed.path.rsplit("/", 1)[-1])
             data = self._read_json()
-        except (ValueError, json.JSONDecodeError):
+        except ValueError:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Permintaan hapus tidak valid."})
             return
 

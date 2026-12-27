@@ -114,12 +114,15 @@ def _tulis_csv(nama_berkas, fieldnames, rows):
         return
     path = _resolve_path(nama_berkas, untuk_tulis=True)
     parent = os.path.dirname(path)
-    if parent:
-        os.makedirs(parent, exist_ok=True)
-    with open(path, "w", newline="", encoding="utf-8") as berkas:
-        penulis = csv.DictWriter(berkas, fieldnames=fieldnames)
-        penulis.writeheader()
-        penulis.writerows(rows)
+    try:
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(path, "w", newline="", encoding="utf-8") as berkas:
+            penulis = csv.DictWriter(berkas, fieldnames=fieldnames)
+            penulis.writeheader()
+            penulis.writerows(rows)
+    except (OSError, csv.Error) as exc:
+        raise RuntimeError(f"Gagal menyimpan {nama_berkas}: {exc}") from exc
 
 
 def _baca_csv_lokal(nama_berkas, pesan_kosong=None):
@@ -477,6 +480,7 @@ def impor_soal_contoh(bank_soal, id_dosen):
 
 # ===== MODUL UJIAN & TOKEN =====
 def _parse_bool_flag(nilai):
+    """Mengubah teks boolean dari CSV menjadi nilai logika."""
     return str(nilai or "").strip().lower() in ("1", "true", "ya", "yes", "y")
 
 
@@ -658,10 +662,12 @@ def simpan_pin_mahasiswa(daftar_pin, nama_berkas="pin_mahasiswa.csv"):
 
 
 def buat_hash_pin_mahasiswa(pin):
+    """Membuat hash beserta salt untuk PIN mahasiswa."""
     return buat_hash_pin(pin)
 
 
 def verifikasi_pin_mahasiswa(pin, data_hash):
+    """Memeriksa PIN mahasiswa terhadap hash yang tersimpan."""
     return verifikasi_pin(pin, data_hash)
 
 
@@ -748,6 +754,16 @@ def simpan_pembayaran(daftar_pembayaran, nama_berkas="pembayaran.csv"):
     _tulis_csv(nama_berkas, FIELD_PEMBAYARAN, list(daftar_pembayaran.values()))
 
 
+def _simpan_pembayaran_dengan_pesan(daftar_pembayaran):
+    """Menyimpan pembayaran dan menampilkan kegagalan penyimpanan kepada pengguna."""
+    try:
+        simpan_pembayaran(daftar_pembayaran)
+    except (OSError, RuntimeError) as exc:
+        print(f"Gagal menyimpan data pembayaran: {exc}")
+        return False
+    return True
+
+
 def daftarkan_peserta():
     """Mendaftarkan tagihan mahasiswa baru melalui menu Admin."""
     daftar_pembayaran = muat_pembayaran()
@@ -777,7 +793,8 @@ def daftarkan_peserta():
         "waktu_konfirmasi": "",
         "alasan_tolak": "",
     }
-    simpan_pembayaran(daftar_pembayaran)
+    if not _simpan_pembayaran_dengan_pesan(daftar_pembayaran):
+        return False
     print(f"Tagihan untuk {nama} ({nim}) berhasil ditambahkan.")
     return True
 
@@ -807,7 +824,8 @@ def konfirmasi_pembayaran(nim, daftar_pembayaran=None):
     data["waktu_pengajuan"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     data["waktu_konfirmasi"] = ""
     data["alasan_tolak"] = ""
-    simpan_pembayaran(daftar_pembayaran)
+    if not _simpan_pembayaran_dengan_pesan(daftar_pembayaran):
+        return False
     print("Nomor referensi dikirim. Menunggu konfirmasi Admin.")
     return True
 
@@ -854,7 +872,8 @@ def verifikasi_pembayaran():
     data["status"] = keputusan
     data["waktu_konfirmasi"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     data["alasan_tolak"] = alasan_tolak
-    simpan_pembayaran(daftar_pembayaran)
+    if not _simpan_pembayaran_dengan_pesan(daftar_pembayaran):
+        return False
     print(f"Pembayaran {data['nama']} ({nim}) berstatus {keputusan}.")
     return True
 
@@ -1394,7 +1413,8 @@ def kelola_tagihan():
         if yakin != "y":
             return False
         del daftar_pembayaran[nim]
-        simpan_pembayaran(daftar_pembayaran)
+        if not _simpan_pembayaran_dengan_pesan(daftar_pembayaran):
+            return False
         print(f"Tagihan {nim} dibatalkan.")
         return True
     if aksi != "1":
@@ -1419,7 +1439,8 @@ def kelola_tagihan():
     if instruksi:
         data["instruksi_pembayaran"] = instruksi
     data["nama"] = nama
-    simpan_pembayaran(daftar_pembayaran)
+    if not _simpan_pembayaran_dengan_pesan(daftar_pembayaran):
+        return False
     print(f"Tagihan {nim} berhasil diperbarui.")
     return True
 

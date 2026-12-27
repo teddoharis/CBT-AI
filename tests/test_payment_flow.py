@@ -10,6 +10,7 @@ import cbt_ai
 
 class PaymentFlowTests(unittest.TestCase):
     def setUp(self):
+        """Mengisolasi data pembayaran ke direktori sementara untuk satu tes."""
         self.temp_dir = tempfile.TemporaryDirectory()
         self.previous_base_dir = cbt_ai.BASE_DIR
         cbt_ai.BASE_DIR = self.temp_dir.name
@@ -19,11 +20,13 @@ class PaymentFlowTests(unittest.TestCase):
         self.supabase_patcher.start()
 
     def tearDown(self):
+        """Memulihkan direktori dasar dan menghapus data sementara tes."""
         self.supabase_patcher.stop()
         cbt_ai.BASE_DIR = self.previous_base_dir
         self.temp_dir.cleanup()
 
     def add_student(self, nim="1234567890", status="BELUM"):
+        """Menyimpan satu tagihan mahasiswa uji dengan status yang ditentukan."""
         cbt_ai.simpan_pembayaran({
             nim: {
                 "nim": nim,
@@ -39,9 +42,29 @@ class PaymentFlowTests(unittest.TestCase):
         })
 
     def test_missing_payment_file_returns_empty_dictionary(self):
+        """Memastikan loader pembayaran mengembalikan dictionary kosong tanpa CSV."""
         self.assertEqual(cbt_ai.muat_pembayaran(), {})
 
+    def test_csv_write_errors_are_reported_with_file_context(self):
+        """Memastikan kegagalan menulis CSV diteruskan dengan konteks berkas."""
+        with patch("builtins.open", side_effect=OSError("disk penuh")):
+            with self.assertRaisesRegex(RuntimeError, "Gagal menyimpan pembayaran.csv"):
+                cbt_ai._tulis_csv("pembayaran.csv", ["nim"], [])
+
+    def test_registration_reports_payment_storage_failure(self):
+        """Memastikan Admin mendapat pesan gagal dan bukan pesan sukses saat simpan gagal."""
+        with patch("builtins.input", side_effect=["1234567890", "Mahasiswa Uji", "50000"]):
+            with patch.object(cbt_ai, "simpan_pembayaran", side_effect=RuntimeError("storage gagal")):
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    berhasil = cbt_ai.daftarkan_peserta()
+
+        self.assertFalse(berhasil)
+        self.assertIn("Gagal menyimpan data pembayaran", output.getvalue())
+        self.assertNotIn("berhasil ditambahkan", output.getvalue())
+
     def test_admin_registration_validates_nim_and_saves_initial_billing(self):
+        """Memastikan pendaftaran Admin menolak NIM invalid dan menyimpan tagihan BELUM."""
         with patch("builtins.input", side_effect=["12345"]):
             self.assertFalse(cbt_ai.daftarkan_peserta())
 
@@ -54,6 +77,7 @@ class PaymentFlowTests(unittest.TestCase):
         self.assertEqual(payment["status"], "BELUM")
 
     def test_student_proof_must_be_nonempty_and_records_submission_time(self):
+        """Memastikan referensi tidak kosong dan waktu pengajuan tersimpan."""
         self.add_student()
 
         with patch("builtins.input", return_value="  "):
@@ -69,6 +93,7 @@ class PaymentFlowTests(unittest.TestCase):
         datetime.strptime(payment["waktu_pengajuan"], "%Y-%m-%d %H:%M:%S")
 
     def test_admin_can_reject_then_approve_pending_payment(self):
+        """Memastikan Admin wajib memberi alasan dan dapat menolak lalu melunasi."""
         self.add_student()
         with patch("builtins.input", return_value="TRX-0001"):
             cbt_ai.konfirmasi_pembayaran("1234567890")
@@ -96,6 +121,7 @@ class PaymentFlowTests(unittest.TestCase):
         self.assertTrue(approved["waktu_konfirmasi"])
 
     def test_exam_eligibility_has_clear_message_for_each_state(self):
+        """Memastikan izin ujian memberi hasil dan pesan untuk setiap status pembayaran."""
         payments = {
             "1111111111": {"status": "BELUM"},
             "2222222222": {"status": "MENUNGGU"},
@@ -112,6 +138,7 @@ class PaymentFlowTests(unittest.TestCase):
         self.assertIn("tidak dikenali", cbt_ai.cek_izin_ujian("5555555555", payments)[1])
 
     def test_student_menu_checks_payment_before_token_login(self):
+        """Memastikan menu mahasiswa mengecek pelunasan sebelum meminta token ujian."""
         izin_diperiksa = []
         with patch("builtins.input", side_effect=["1", "1234567890", "4"]):
             with patch.object(
@@ -127,6 +154,7 @@ class PaymentFlowTests(unittest.TestCase):
         proses_login.assert_not_called()
 
     def test_student_payment_menu_shows_instructions_and_rejection_reason(self):
+        """Memastikan menu pembayaran mahasiswa menampilkan instruksi dan alasan penolakan."""
         self.add_student(status="DITOLAK")
         payments = cbt_ai.muat_pembayaran()
         payments["1234567890"]["alasan_tolak"] = "Nominal transfer kurang."
@@ -141,6 +169,7 @@ class PaymentFlowTests(unittest.TestCase):
         self.assertIn("Alasan penolakan: Nominal transfer kurang.", output.getvalue())
 
     def test_admin_can_edit_and_cancel_an_unsubmitted_invoice(self):
+        """Memastikan Admin dapat mengubah dan membatalkan tagihan tanpa pengajuan."""
         self.add_student()
         with patch(
             "builtins.input",
