@@ -17,7 +17,31 @@ python web_server.py
 
 Buka <http://127.0.0.1:8000/> di browser. Hentikan server dengan `Ctrl+C`.
 
-Server web berjalan secara lokal dan menyimpan data ke berkas CSV di folder proyek. Untuk penggunaan nyata, jalankan di lingkungan yang sesuai dan lindungi akses jaringan serta data mahasiswa.
+Server web berjalan secara lokal dan menyimpan data ke berkas CSV di folder proyek. Untuk penggunaan nyata, jalankan di lingkungan yang sesuai, lindungi akses jaringan, dan jangan mempublikasikan berkas data.
+
+## Deployment Vercel dan Supabase
+
+Aplikasi dapat dijalankan sebagai fungsi serverless Python melalui `api/index.py` dan `vercel.json`.
+
+Untuk menyimpan data secara terpusat, buat tabel Supabase dengan:
+
+```text
+supabase_schema.sql
+```
+
+Jalankan isi berkas tersebut di Supabase Dashboard melalui SQL Editor, lalu atur variabel lingkungan pada Vercel:
+
+| Variabel | Keterangan |
+| --- | --- |
+| `SUPABASE_URL` | URL proyek Supabase |
+| `SUPABASE_SERVICE_ROLE_KEY` | Kunci backend yang direkomendasikan |
+| `SUPABASE_KEY` | Alternatif untuk kunci API |
+| `SUPABASE_ANON_KEY` | Alternatif kunci API untuk kompatibilitas |
+| `SUPABASE_TABLE` | Nama tabel penyimpanan (default: `cbt_tables`) |
+
+Backend menyimpan setiap tabel CSV sebagai satu baris JSONB pada `cbt_tables`. Tabel tersebut dilindungi RLS; akses browser langsung tidak perlu dan tidak disarankan. `SUPABASE_SERVICE_ROLE_KEY` hanya boleh disimpan sebagai environment variable rahasia pada backend.
+
+Jika variabel Supabase tidak dikonfigurasi, aplikasi tetap memakai berkas CSV lokal. Pada deployment Vercel, berkas CSV awal disalin ke direktori `/tmp/cbt_data` dan dapat digunakan sebagai data awal; gunakan Supabase untuk penyimpanan yang lebih permanen.
 
 ## Menjalankan aplikasi konsol
 
@@ -71,6 +95,9 @@ Pilih peran Dosen, Mahasiswa, atau Admin dari menu utama. Data yang digunakan be
 ```text
 cbt_ai.py             Logika aplikasi konsol dan pengelolaan data CSV
 web_server.py         Server HTTP dan API untuk antarmuka web
+supabase_store.py     Penyimpanan data melalui Supabase REST API
+supabase_schema.sql   Skema tabel penyimpanan JSONB untuk Supabase
+vercel.json           Routing deployment Vercel
 web/
   body.html           Struktur halaman dan formulir
   data.js             Interaksi, autentikasi UI, dan tampilan data
@@ -92,8 +119,10 @@ Data aplikasi disimpan dalam CSV di folder proyek:
 | `bank_soal.csv` | Bank soal |
 | `ujian.csv` | Token, jadwal, durasi, dan pengaturan ujian |
 | `pembayaran.csv` | Tagihan, instruksi pembayaran, referensi transaksi, dan status verifikasi mahasiswa |
-| `jawaban_esai.csv` | Jawaban dan hasil koreksi esai |
+| `jawaban_esai.csv` | Jawaban esai beserta skor dan catatan koreksi |
 | `rekap_nilai.csv` | Rekap hasil ujian |
+
+Struktur kolom `jawaban_esai.csv` adalah `token,nim,id_soal,jawaban,bobot,skor,catatan`. Kolom `bobot` menyimpan bobot soal saat ujian dikumpulkan, sehingga perubahan bobot bank soal tidak mengubah batas koreksi lama. Kolom `skor` diisi dosen setelah koreksi; kolom `catatan` berisi masukan koreksi. Baris lama tanpa kolom `bobot` tetap didukung dengan bobot bank soal sebagai fallback.
 
 Berkas tambahan seperti `pin_mahasiswa.csv`, `pin_admin.csv`, dan `sesi_ujian.csv` dapat dibuat untuk menyimpan hash PIN atau sesi ujian. Jangan menghapus atau mengedit berkas data saat aplikasi sedang digunakan. Buat salinan cadangan sebelum melakukan perubahan manual.
 

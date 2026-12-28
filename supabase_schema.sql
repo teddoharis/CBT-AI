@@ -19,3 +19,4 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.cbt_tables TO service_role;
 -- Tabel yang otomatis disimpan di cbt_tables saat backend berjalan:
 --   akun_dosen, bank_soal, ujian, pembayaran,
 --   pin_mahasiswa, pin_admin, sesi_ujian, jawaban_esai, rekap_nilai
+-- jawaban_esai menyimpan bobot snapshot saat mahasiswa mengumpulkan jawaban.

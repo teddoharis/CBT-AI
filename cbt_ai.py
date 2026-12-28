@@ -50,7 +50,7 @@ FIELD_SESI_UJIAN = [
     "token", "nim", "waktu_mulai", "batas_waktu",
     "jawaban_json", "ragu_json", "pelanggaran", "status",
 ]
-FIELD_JAWABAN_ESAI = ["token", "nim", "id_soal", "jawaban", "skor", "catatan"]
+FIELD_JAWABAN_ESAI = ["token", "nim", "id_soal", "jawaban", "bobot", "skor", "catatan"]
 FIELD_REKAP_NILAI = [
     "token", "nim", "nama", "poin_pg", "poin_esai",
     "total_bobot", "nilai_akhir", "predikat", "status_nilai", "waktu_selesai",
@@ -293,11 +293,13 @@ def soal_milik_dosen(bank_soal, id_dosen):
     return [soal for soal in bank_soal if soal["id_dosen"].upper() == target]
 
 
-def buat_id_soal_baru(bank_soal):
-    """Membuat ID soal baru berdasarkan ID soal terbesar di bank soal."""
-    if not bank_soal:
-        return 1
-    return max(soal["id_soal"] for soal in bank_soal) + 1
+def buat_id_soal_baru(bank_soal, daftar_esai=None):
+    """Membuat ID soal baru yang belum dipakai bank maupun jawaban esai lama."""
+    ids = [soal["id_soal"] for soal in bank_soal]
+    if daftar_esai is None:
+        daftar_esai = muat_jawaban_esai()
+    ids.extend(e["id_soal"] for e in daftar_esai)
+    return max(ids, default=0) + 1
 
 
 def tambah_soal(bank_soal, id_dosen="D01"):
@@ -918,11 +920,19 @@ def muat_jawaban_esai(nama_berkas="jawaban_esai.csv"):
         except ValueError:
             continue
         skor_teks = baris.get("skor", "")
+        bobot_teks = baris.get("bobot", "")
+        try:
+            bobot = float(bobot_teks)
+            if bobot <= 0:
+                bobot = None
+        except (TypeError, ValueError):
+            bobot = None
         hasil.append({
             "token": baris["token"].upper(),
             "nim": baris["nim"],
             "id_soal": id_soal,
             "jawaban": baris.get("jawaban", ""),
+            "bobot": bobot,
             "skor": float(skor_teks) if skor_teks != "" else None,
             "catatan": baris.get("catatan", ""),
         })
@@ -941,6 +951,10 @@ def simpan_jawaban_esai(daftar_esai, nama_berkas="jawaban_esai.csv"):
             "nim": item["nim"],
             "id_soal": item["id_soal"],
             "jawaban": item["jawaban"],
+            "bobot": "" if item.get("bobot") is None else (
+                int(item["bobot"]) if float(item["bobot"]).is_integer()
+                else round(float(item["bobot"]), 2)
+            ),
             "skor": skor_str,
             "catatan": item.get("catatan", ""),
         })
@@ -1018,10 +1032,20 @@ def perbarui_rekap_dari_esai(daftar_rekap, daftar_esai, token, nim):
     for rekap in daftar_rekap:
         if rekap["token"] == token and rekap["nim"] == nim:
             semua_dinilai = all(e["skor"] is not None for e in esai_mhs)
-            poin_esai = sum(e["skor"] for e in esai_mhs if e["skor"] is not None)
+            poin_esai = 0.0
+            for e in esai_mhs:
+                if e["skor"] is None:
+                    continue
+                bobot = e.get("bobot")
+                skor = max(0.0, float(e["skor"]))
+                if bobot is not None:
+                    skor = min(skor, float(bobot))
+                e["skor"] = skor
+                poin_esai += skor
             rekap["poin_esai"] = poin_esai
             total_bobot = rekap["total_bobot"]
             nilai_akhir = ((rekap["poin_pg"] + poin_esai) / total_bobot * 100) if total_bobot > 0 else 0.0
+            nilai_akhir = min(100.0, nilai_akhir)
             rekap["nilai_akhir"] = round(nilai_akhir, 2)
             rekap["predikat"] = hitung_predikat(rekap["nilai_akhir"])
             rekap["status_nilai"] = "FINAL" if semua_dinilai else "MENUNGGU_KOREKSI"
@@ -1096,11 +1120,13 @@ def jalankan_sesi_ujian(bank_soal, token="LATIHAN", nim="-", nama_mahasiswa="-")
                 "nim": nim,
                 "id_soal": soal["id_soal"],
                 "jawaban": jawaban,
+                "bobot": bobot,
                 "skor": None,
                 "catatan": "",
             })
 
     nilai_akhir = round((poin_pg / total_bobot * 100), 2) if total_bobot > 0 else 0.0
+    nilai_akhir = min(100.0, nilai_akhir)
     status_nilai = "MENUNGGU_KOREKSI" if ada_esai else "FINAL"
     rekap_baru = {
         "token": token.upper(),
@@ -1162,7 +1188,9 @@ def koreksi_esai_dosen(id_dosen, bank_soal):
     perlu_simpan = False
     for item in daftar_tampil:
         soal = soal_map.get(item["id_soal"])
-        bobot = soal["bobot"] if soal else 20
+        bobot = item.get("bobot")
+        if bobot is None:
+            bobot = soal["bobot"] if soal else 20
         pertanyaan = soal["pertanyaan"] if soal else f"Soal ID {item['id_soal']}"
         kunci = soal["kunci"] if soal else ""
 

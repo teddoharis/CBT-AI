@@ -185,6 +185,58 @@ class PaymentFlowTests(unittest.TestCase):
             self.assertTrue(cbt_ai.kelola_tagihan())
         self.assertEqual(cbt_ai.muat_pembayaran(), {})
 
+    def test_new_question_id_includes_old_essay_ids(self):
+        """Memastikan ID baru tidak menggunakan ulang ID yang hanya ada pada jawaban esai lama."""
+        bank_soal = [{"id_soal": 2}]
+        jawaban_esai = [{"id_soal": 5}]
+
+        self.assertEqual(cbt_ai.buat_id_soal_baru(bank_soal, jawaban_esai), 6)
+
+    def test_essay_weight_is_saved_and_loaded_as_submission_snapshot(self):
+        """Memastikan bobot dikirim bersama jawaban dan tersedia kembali untuk koreksi."""
+        cbt_ai.simpan_jawaban_esai([{
+            "token": "TEST01",
+            "nim": "1234567890",
+            "id_soal": 7,
+            "jawaban": "Jawaban uji",
+            "bobot": 60,
+            "skor": None,
+            "catatan": "",
+        }])
+
+        loaded = cbt_ai.muat_jawaban_esai()
+        self.assertEqual(len(loaded), 1)
+        self.assertEqual(loaded[0]["bobot"], 60)
+
+    def test_essay_regrade_uses_snapshot_weight_and_caps_final_score(self):
+        """Memastikan bobot lama membatasi skor dan nilai akhir tidak melebihi 100."""
+        rekap = [{
+            "token": "TEST01",
+            "nim": "1234567890",
+            "poin_pg": 80,
+            "poin_esai": 0,
+            "total_bobot": 100,
+            "nilai_akhir": 0,
+            "predikat": "E",
+            "status_nilai": "MENUNGGU_KOREKSI",
+        }]
+        esai = [{
+            "token": "TEST01",
+            "nim": "1234567890",
+            "id_soal": 2,
+            "jawaban": "Jawaban lama",
+            "bobot": 40,
+            "skor": 50,
+            "catatan": "",
+        }]
+
+        self.assertTrue(cbt_ai.perbarui_rekap_dari_esai(rekap, esai, "TEST01", "1234567890"))
+        self.assertEqual(esai[0]["skor"], 40)
+        self.assertEqual(rekap[0]["poin_esai"], 40)
+        self.assertEqual(rekap[0]["nilai_akhir"], 100)
+        self.assertEqual(rekap[0]["predikat"], "A")
+        self.assertEqual(rekap[0]["status_nilai"], "FINAL")
+
 
 if __name__ == "__main__":
     unittest.main()

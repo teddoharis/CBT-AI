@@ -1071,11 +1071,13 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
                         "nim": nim,
                         "id_soal": soal["id_soal"],
                         "jawaban": jawab,
+                        "bobot": bobot,
                         "skor": None,
                         "catatan": "",
                     })
 
             nilai_akhir = round((poin_pg / total_bobot * 100), 2) if total_bobot > 0 else 0.0
+            nilai_akhir = min(100.0, nilai_akhir)
             rekap_baru = {
                 "token": token,
                 "nim": nim,
@@ -1119,7 +1121,17 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
 
             bank_soal = {s["id_soal"]: s for s in cbt_ai.muat_bank_soal()}
             soal = bank_soal.get(id_soal)
-            bobot_maks = float(soal["bobot"]) if soal else 100.0
+            daftar_esai = cbt_ai.muat_jawaban_esai()
+            item_esai = next(
+                (
+                    item for item in daftar_esai
+                    if item["token"] == token and item["nim"] == nim and item["id_soal"] == id_soal
+                ),
+                None,
+            )
+            bobot_maks = float(item_esai["bobot"]) if item_esai and item_esai.get("bobot") is not None else (
+                float(soal["bobot"]) if soal else 100.0
+            )
             if sesi["role"] == "dosen" and soal and soal["id_dosen"].upper() != sesi["user_id"]:
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "Bukan soal milik dosen ini."})
                 return
@@ -1130,7 +1142,6 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
                 )
                 return
 
-            daftar_esai = cbt_ai.muat_jawaban_esai()
             daftar_rekap = cbt_ai.muat_rekap_nilai()
             ditemukan = False
             for item in daftar_esai:
