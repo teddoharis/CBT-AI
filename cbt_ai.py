@@ -138,8 +138,8 @@ def _baca_csv_lokal(nama_berkas, pesan_kosong=None):
         if pesan_kosong:
             print(pesan_kosong)
         return []
-    except OSError as e:
-        print(f"Gagal membaca {nama_berkas}: {e}")
+    except OSError as exc:
+        raise RuntimeError(f"Gagal membaca {nama_berkas}: {exc}") from exc
     return hasil
 
 

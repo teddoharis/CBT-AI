@@ -1301,6 +1301,7 @@
                 const cancelAction = p.status === "BELUM" && !p.kode_bukti
                   ? `<button class="btn btn-outline btn-sm" data-batal-tagihan="${escapeHtml(p.nim)}">Batalkan Tagihan</button>`
                   : "";
+                const deleteAccountAction = `<button class="btn btn-danger btn-sm" data-hapus-mahasiswa="${escapeHtml(p.nim)}">Hapus Akun</button>`;
                 return `
               <tr>
                 <td><strong>${escapeHtml(p.nim)}</strong></td>
@@ -1311,7 +1312,7 @@
                 <td>${badgeStatus(p.status)}</td>
                 <td>${escapeHtml(p.waktu_pengajuan || "-")}</td>
                 <td>${escapeHtml(p.waktu_konfirmasi || "-")}</td>
-                <td><div style="display:flex;flex-wrap:wrap;gap:6px;min-width:190px;">${statusActions}${invoiceActions}${cancelAction}</div></td>
+                <td><div style="display:flex;flex-wrap:wrap;gap:6px;min-width:190px;">${statusActions}${invoiceActions}${cancelAction}${deleteAccountAction}</div></td>
               </tr>`;
               })
               .join("")}
@@ -2536,6 +2537,82 @@
     renderAdmin();
   }
 
+  function simpanPenghapusanMahasiswaLokal(nim) {
+    const previousStorage = {
+      state: localStorage.getItem(STORAGE_KEY),
+      pins: localStorage.getItem(MAHASISWA_PIN_STORAGE_KEY),
+      exam: localStorage.getItem(EXAM_SESSION_KEY),
+    };
+    const pins = loadLocalMahasiswaPins();
+    delete pins[nim];
+    const nextState = structuredClone(app.state);
+    for (const key of ["pembayaran", "jawaban_esai", "rekap_nilai"]) {
+      if (Array.isArray(nextState[key])) {
+        nextState[key] = nextState[key].filter((item) => item.nim !== nim);
+      }
+    }
+
+    let removeActiveExam = false;
+    if (previousStorage.exam) {
+      try {
+        removeActiveExam = JSON.parse(previousStorage.exam).nim === nim;
+      } catch {
+        throw new Error("Sesi ujian tersimpan tidak dapat dibaca; akun belum dihapus.");
+      }
+    }
+
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+      localStorage.setItem(MAHASISWA_PIN_STORAGE_KEY, JSON.stringify(pins));
+      if (removeActiveExam) localStorage.removeItem(EXAM_SESSION_KEY);
+      app.state = nextState;
+    } catch {
+      let restoreFailed = false;
+      for (const [key, value] of [
+        [STORAGE_KEY, previousStorage.state],
+        [MAHASISWA_PIN_STORAGE_KEY, previousStorage.pins],
+        [EXAM_SESSION_KEY, previousStorage.exam],
+      ]) {
+        try {
+          if (value === null) localStorage.removeItem(key);
+          else localStorage.setItem(key, value);
+        } catch {
+          restoreFailed = true;
+        }
+      }
+      throw new Error(
+        restoreFailed
+          ? "Penghapusan gagal dan data browser tidak bisa dipulihkan seluruhnya. Muat ulang halaman dan periksa penyimpanan."
+          : "Akun mahasiswa gagal dihapus; data sebelumnya telah dipulihkan."
+      );
+    }
+  }
+
+  async function handleHapusAkunMahasiswa(nim) {
+    const mahasiswa = app.state.pembayaran.find((item) => item.nim === nim);
+    if (!mahasiswa) {
+      toast("Akun mahasiswa tidak ditemukan. Muat ulang dashboard Admin.", true);
+      return;
+    }
+    const yakin = await tanya(
+      `Hapus akun ${mahasiswa.nama} (${nim}) secara permanen? Tagihan, PIN, sesi ujian, jawaban esai, dan seluruh nilai mahasiswa ini akan ikut dihapus.`
+    );
+    if (!yakin) return;
+
+    try {
+      if (app.liveServer) {
+        await apiRequest("DELETE", `/api/admin/mahasiswa/${encodeURIComponent(nim)}`);
+      } else {
+        simpanPenghapusanMahasiswaLokal(nim);
+      }
+      if (app.editingPaymentNim === nim) resetFormTagihan();
+      toast(`Akun mahasiswa ${nim} dan seluruh data terkait berhasil dihapus.`);
+      renderAdmin();
+    } catch (err) {
+      toast(err.message || "Akun mahasiswa gagal dihapus. Coba lagi.", true);
+    }
+  }
+
   async function handleTambahTagihan(e) {
     e.preventDefault();
     const nim = $("admin-bayar-nim").value.trim();
@@ -3016,6 +3093,8 @@
       if (editBtn) mulaiEditTagihan(editBtn.dataset.editTagihan);
       const cancelBtn = e.target.closest("[data-batal-tagihan]");
       if (cancelBtn) handleBatalkanTagihan(cancelBtn.dataset.batalTagihan);
+      const deleteAccountBtn = e.target.closest("[data-hapus-mahasiswa]");
+      if (deleteAccountBtn) handleHapusAkunMahasiswa(deleteAccountBtn.dataset.hapusMahasiswa);
     });
     if ($("admin-verifikasi-inline-table")) {
       $("admin-verifikasi-inline-table").addEventListener("click", (e) => {

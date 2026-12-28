@@ -1276,8 +1276,100 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
         self._send_json(HTTPStatus.OK, {"state": _kumpulkan_state(sesi)})
 
     def do_DELETE(self):
-        """Menangani penghapusan soal melalui endpoint DELETE."""
+        """Menangani penghapusan akun mahasiswa dan soal melalui endpoint DELETE."""
         parsed = urlparse(self.path)
+        student_prefix = "/api/admin/mahasiswa/"
+        if parsed.path.startswith(student_prefix):
+            sesi = self._require_role("admin")
+            if not sesi:
+                return
+
+            nim = unquote(parsed.path[len(student_prefix):])
+            if not re.fullmatch(r"[0-9]{1,32}", nim):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "NIM akun yang akan dihapus tidak valid."})
+                return
+
+            try:
+                pembayaran_lama = cbt_ai.muat_pembayaran()
+                pin_lama = cbt_ai.muat_pin_mahasiswa()
+                sesi_lama = cbt_ai.muat_sesi_ujian()
+                esai_lama = cbt_ai.muat_jawaban_esai()
+                rekap_lama = cbt_ai.muat_rekap_nilai()
+            except (OSError, RuntimeError, ValueError):
+                LOGGER.exception("Gagal memuat seluruh data sebelum menghapus akun mahasiswa %s.", nim)
+                self._send_json(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    {"error": "Data akun mahasiswa gagal dimuat. Belum ada data yang dihapus."},
+                )
+                return
+
+            if nim not in pembayaran_lama:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Akun mahasiswa tidak ditemukan."})
+                return
+
+            pembayaran_baru = dict(pembayaran_lama)
+            pembayaran_baru.pop(nim)
+            pin_baru = dict(pin_lama)
+            pin_baru.pop(nim, None)
+            sesi_baru = {
+                key: value for key, value in sesi_lama.items()
+                if value.get("nim") != nim
+            }
+            esai_baru = [item for item in esai_lama if item["nim"] != nim]
+            rekap_baru = [item for item in rekap_lama if item["nim"] != nim]
+
+            saves = [
+                (lambda: cbt_ai.simpan_pembayaran(pembayaran_baru),
+                 lambda: cbt_ai.simpan_pembayaran(pembayaran_lama)),
+                (lambda: cbt_ai.simpan_pin_mahasiswa(pin_baru),
+                 lambda: cbt_ai.simpan_pin_mahasiswa(pin_lama)),
+                (lambda: cbt_ai.simpan_sesi_ujian(sesi_baru),
+                 lambda: cbt_ai.simpan_sesi_ujian(sesi_lama)),
+                (lambda: cbt_ai.simpan_jawaban_esai(esai_baru),
+                 lambda: cbt_ai.simpan_jawaban_esai(esai_lama)),
+                (lambda: cbt_ai.simpan_rekap_nilai(rekap_baru),
+                 lambda: cbt_ai.simpan_rekap_nilai(rekap_lama)),
+            ]
+            try:
+                for save, _restore in saves:
+                    save()
+            except (OSError, RuntimeError, ValueError):
+                LOGGER.exception("Gagal menyimpan penghapusan akun mahasiswa %s; memulihkan data.", nim)
+                restore_failed = False
+                for _save, restore in saves:
+                    try:
+                        restore()
+                    except (OSError, RuntimeError, ValueError):
+                        restore_failed = True
+                        LOGGER.exception("Gagal memulihkan data saat penghapusan akun mahasiswa %s.", nim)
+                message = (
+                    "Penghapusan gagal dan pemulihan data tidak tuntas. Segera periksa penyimpanan."
+                    if restore_failed
+                    else "Penghapusan gagal; data mahasiswa sebelumnya telah dipulihkan."
+                )
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": message})
+                return
+
+            with _SESSION_LOCK:
+                revoked_tokens = [
+                    token for token, active_session in SESSIONS.items()
+                    if active_session["role"] == "mahasiswa" and active_session["user_id"] == nim
+                ]
+                for token in revoked_tokens:
+                    SESSIONS.pop(token, None)
+
+            try:
+                state = _kumpulkan_state(sesi)
+            except (OSError, RuntimeError, ValueError):
+                LOGGER.exception("Akun mahasiswa %s terhapus, tetapi state dashboard gagal dimuat.", nim)
+                self._send_json(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    {"error": "Akun mahasiswa telah dihapus, tetapi daftar terbaru gagal dimuat. Muat ulang dashboard."},
+                )
+                return
+            self._send_json(HTTPStatus.OK, {"state": state})
+            return
+
         if not parsed.path.startswith("/api/soal/"):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint tidak ditemukan."})
             return

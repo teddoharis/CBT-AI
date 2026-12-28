@@ -83,6 +83,7 @@ Pilih peran Dosen, Mahasiswa, atau Admin dari menu utama. Data yang digunakan be
 
 - Menambah tagihan mahasiswa dengan NIM 10 digit, nominal positif, dan instruksi pembayaran.
 - Mengubah tagihan berstatus BELUM atau DITOLAK; membatalkan hanya tagihan BELUM yang belum memiliki pengajuan.
+- Menghapus akun mahasiswa beserta tagihan, PIN, sesi ujian, jawaban esai, dan seluruh rekap nilainya.
 - Memeriksa pengajuan referensi transaksi yang menunggu, lalu menyetujui atau menolak dengan alasan.
 - Mengelola akun Dosen serta memantau dan mengekspor rekap nilai.
 - Mengubah PIN Admin melalui panel administrasi.
