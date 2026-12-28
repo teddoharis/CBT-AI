@@ -1436,7 +1436,7 @@ tr:last-child td {
     align-items: center;
     gap: 3px;
     text-align: center;
-    font-size: 13px;
+    font-size: 16px;
   }
   .portal-nav .tab-btn.active {
     border-left: 0;
@@ -1632,10 +1632,12 @@ th,
   letter-spacing: 0;
   font-size: 14px;
 }
+.hero .eyebrow {
+  font-size: 16px;
+}
 .card-title,
 .portal-page-heading h1,
 .role-card h2,
-.hero h1,
 .hero p,
 .card-subtitle,
 .role-card p,
@@ -1790,7 +1792,7 @@ textarea {
   .portal-nav .tab-btn {
     min-height: 44px;
     padding: 8px;
-    font-size: 12px;
+    font-size: 16px;
   }
   .portal-sidebar-footer {
     display: flex;
@@ -1965,7 +1967,7 @@ textarea {
     align-items: center;
     gap: 3px;
     text-align: center;
-    font-size: 13px;
+    font-size: 16px;
   }
   .portal-nav .tab-btn.active {
     border-left: 0;
