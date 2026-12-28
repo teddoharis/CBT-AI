@@ -2,6 +2,13 @@
 
 CBT-AI adalah aplikasi ujian berbasis komputer untuk mengelola soal, jadwal dan token ujian, pembayaran mahasiswa, koreksi esai, serta rekap nilai. Aplikasi menyediakan antarmuka web dan versi konsol Python.
 
+## Anggota Kelompok
+
+| No. | Nama | NIM |
+| --- | --- | --- |
+| 1 | Teddo Haris Chandra | 6726600033 |
+| 2 | Syahrotu Shita Cahyani | 6726600019 |
+
 ## Persyaratan
 
 - Python 3
@@ -104,9 +111,6 @@ web/
   style.css           Gaya antarmuka
 api/
   index.py            Adapter untuk deployment fungsi serverless Python
-tests/
-  test_f1_f3_web.py   Tes regresi API
-  test_payment_flow.py Tes alur pembayaran konsol
 ```
 
 ## Data
@@ -140,13 +144,3 @@ Berkas tambahan seperti `pin_mahasiswa.csv`, `pin_admin.csv`, dan `sesi_ujian.cs
 Pada instalasi baru, ID Admin adalah `ADMIN` dan PIN awalnya `1234`. Segera ganti PIN tersebut melalui dashboard Admin. PIN awal mahasiswa adalah NIM yang dibalik; mahasiswa disarankan menggantinya setelah masuk. Akun Dosen awal, bila tersedia, tercatat dalam `akun_dosen.csv`.
 
 Jangan gunakan PIN awal atau data contoh pada deployment yang dapat diakses publik. File CSV dapat berisi data pribadi dan nilai mahasiswa; batasi akses folder proyek dan buat cadangan dengan aman.
-
-## Menjalankan tes
-
-Dari folder proyek:
-
-```powershell
-python -m unittest discover -s tests
-```
-
-Tes menggunakan direktori sementara untuk data uji, bukan berkas CSV utama proyek.
