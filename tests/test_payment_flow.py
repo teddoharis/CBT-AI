@@ -208,6 +208,29 @@ class PaymentFlowTests(unittest.TestCase):
         self.assertEqual(len(loaded), 1)
         self.assertEqual(loaded[0]["bobot"], 60)
 
+    def test_csv_question_import_supports_pg_and_essay_rows(self):
+        """Memastikan unggahan CSV membuat soal PG dan esai dengan validasi dasar."""
+        bank_soal = []
+        csv_text = (
+            "jenis,pertanyaan,opsi_a,opsi_b,opsi_c,opsi_d,kunci,bobot\n"
+            "PG,2 + 2?,3,4,5,6,B,40\n"
+        )
+
+        result = cbt_ai.impor_soal_csv(bank_soal, "D01", csv_text)
+        essay_result = cbt_ai.impor_soal_csv(
+            bank_soal,
+            "D01",
+            "jenis,pertanyaan,kunci,bobot\nESAI,Apa itu fungsi?,Rubrik fungsi,60\n",
+        )
+
+        self.assertEqual(result["imported"], 1)
+        self.assertEqual(len(result["skipped"]), 0)
+        self.assertEqual(essay_result["imported"], 1)
+        self.assertEqual(bank_soal[0]["jenis"], "PG")
+        self.assertEqual(bank_soal[0]["bobot"], 40)
+        self.assertEqual(bank_soal[1]["jenis"], "ESAI")
+        self.assertEqual(bank_soal[1]["bobot"], 60)
+
     def test_essay_regrade_uses_snapshot_weight_and_caps_final_score(self):
         """Memastikan bobot lama membatasi skor dan nilai akhir tidak melebihi 100."""
         rekap = [{

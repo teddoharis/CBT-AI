@@ -1,6 +1,7 @@
 import csv
 import hashlib
 import hmac
+import io
 import os
 import re
 import secrets
@@ -478,6 +479,104 @@ def impor_soal_contoh(bank_soal, id_dosen):
         pertanyaan_ada.add(teks.lower())
         jumlah_impor += 1
     return jumlah_impor
+
+
+def impor_soal_csv(bank_soal, id_dosen, teks_csv):
+    """Mengimpor soal dari teks CSV dan mengembalikan jumlah serta daftar baris dilewati."""
+    teks_csv = str(teks_csv or "").lstrip("\ufeff").strip()
+    if not teks_csv:
+        raise ValueError("File CSV kosong.")
+
+    try:
+        sample = teks_csv[:4096]
+        try:
+            dialect = csv.Sniffer().sniff(sample, delimiters=",;")
+            reader = csv.DictReader(io.StringIO(teks_csv), dialect=dialect)
+        except csv.Error:
+            first_line = teks_csv.splitlines()[0]
+            delimiter = ";" if first_line.count(";") > first_line.count(",") else ","
+            reader = csv.DictReader(io.StringIO(teks_csv), delimiter=delimiter)
+    except csv.Error:
+        raise ValueError("Format CSV tidak dapat dibaca.")
+
+    if not reader.fieldnames:
+        raise ValueError("Header CSV tidak ditemukan.")
+
+    normal = {
+        str(nama).strip().lower(): nama
+        for nama in reader.fieldnames
+        if nama is not None
+    }
+
+    def ambil(baris, *nama):
+        for key in nama:
+            nama_asli = normal.get(key)
+            if nama_asli is not None:
+                nilai = baris.get(nama_asli)
+                if nilai is not None:
+                    return str(nilai).strip()
+        return ""
+
+    pertanyaan_ada = {
+        soal["pertanyaan"].strip().lower()
+        for soal in soal_milik_dosen(bank_soal, id_dosen)
+    }
+    jumlah = 0
+    dilewati = []
+
+    for nomor, baris in enumerate(reader, start=2):
+        pertanyaan = ambil(baris, "pertanyaan", "question", "soal")
+        jenis = ambil(baris, "jenis", "type").upper() or "PG"
+        if not pertanyaan:
+            dilewati.append({"baris": nomor, "alasan": "Pertanyaan kosong."})
+            continue
+        if jenis not in ("PG", "ESAI"):
+            dilewati.append({"baris": nomor, "alasan": "Jenis harus PG atau ESAI."})
+            continue
+        if pertanyaan.lower() in pertanyaan_ada:
+            dilewati.append({"baris": nomor, "alasan": "Pertanyaan sudah ada di bank soal."})
+            continue
+
+        try:
+            bobot_teks = ambil(baris, "bobot", "weight")
+            bobot = int(bobot_teks) if bobot_teks else (10 if jenis == "PG" else 20)
+            if bobot < 1 or bobot > 100:
+                raise ValueError
+        except (TypeError, ValueError):
+            dilewati.append({"baris": nomor, "alasan": "Bobot harus bilangan bulat 1 sampai 100."})
+            continue
+
+        if jenis == "PG":
+            opsi = {
+                "A": ambil(baris, "opsi_a", "pilihan_a", "a"),
+                "B": ambil(baris, "opsi_b", "pilihan_b", "b"),
+                "C": ambil(baris, "opsi_c", "pilihan_c", "c"),
+                "D": ambil(baris, "opsi_d", "pilihan_d", "d"),
+            }
+            kunci = ambil(baris, "kunci", "key", "jawaban").upper()
+            if any(not opsi[huruf] for huruf in ("A", "B", "C", "D")):
+                dilewati.append({"baris": nomor, "alasan": "Pilihan A sampai D wajib diisi untuk soal PG."})
+                continue
+            if kunci not in ("A", "B", "C", "D"):
+                dilewati.append({"baris": nomor, "alasan": "Kunci PG harus A, B, C, atau D."})
+                continue
+        else:
+            opsi = {}
+            kunci = ambil(baris, "kunci", "key", "rubrik")
+
+        bank_soal.append({
+            "id_soal": buat_id_soal_baru(bank_soal),
+            "id_dosen": id_dosen.upper(),
+            "jenis": jenis,
+            "pertanyaan": pertanyaan,
+            "opsi": opsi,
+            "kunci": kunci,
+            "bobot": bobot,
+        })
+        pertanyaan_ada.add(pertanyaan.lower())
+        jumlah += 1
+
+    return {"imported": jumlah, "skipped": dilewati}
 
 
 # ===== MODUL UJIAN & TOKEN =====

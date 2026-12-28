@@ -643,6 +643,26 @@ class CBTRequestHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, {"imported": jumlah, "state": _kumpulkan_state(sesi)})
             return
 
+        if path == "/api/soal/import-csv":
+            sesi = self._require_role("dosen", "admin")
+            if not sesi:
+                return
+            csv_text = str(data.get("csv_text", "")).strip()
+            if not csv_text:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Isi file CSV tidak boleh kosong."})
+                return
+            id_dosen = sesi["user_id"] if sesi["role"] == "dosen" else str(data.get("id_dosen", "D01")).strip().upper()
+            bank_soal = cbt_ai.muat_bank_soal()
+            try:
+                hasil = cbt_ai.impor_soal_csv(bank_soal, id_dosen, csv_text)
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+            if hasil["imported"] > 0:
+                cbt_ai.simpan_bank_soal(bank_soal)
+            self._send_json(HTTPStatus.OK, {"imported": hasil["imported"], "skipped": hasil["skipped"], "state": _kumpulkan_state(sesi)})
+            return
+
         if path == "/api/ujian":
             sesi = self._require_role("dosen", "admin")
             if not sesi:

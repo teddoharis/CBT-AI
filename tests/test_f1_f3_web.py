@@ -152,6 +152,24 @@ class F1F3WebApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(response["imported"], 0)
 
+    def test_csv_question_import_api(self):
+        """Memastikan dosen dapat mengunggah soal dari isi file CSV."""
+        dosen_token = self.login_dosen()
+        csv_text = (
+            "jenis,pertanyaan,kunci,bobot\n"
+            "ESAI,Jelaskan fotosintesis?,Ringkasan proses cahaya,20\n"
+        )
+
+        status, response = self.post(
+            "/api/soal/import-csv",
+            {"csv_text": csv_text},
+            token=dosen_token,
+        )
+
+        self.assertEqual(status, 200)
+        self.assertEqual(response["imported"], 1)
+        self.assertEqual(response["skipped"], [])
+
     def test_practice_tokens_are_integrated_without_token_folder(self):
         """Memastikan token latihan tersedia tanpa direktori token terpisah."""
         self.assertEqual(
@@ -687,6 +705,25 @@ class F1F3WebApiTests(unittest.TestCase):
         self.request("PATCH", "/api/ujian/AKTIF1", {"action": "toggle_review"}, token=dosen_token)
         rev_closed_st, _ = self.get("/api/mahasiswa/review?token=AKTIF1", token=mhs_token)
         self.assertEqual(rev_closed_st, 403)
+
+    def test_portal_navigation_labels_and_mobile_layout_are_present(self):
+        """Memastikan label navigasi baru dan aturan bottom navigation tersedia."""
+        root = os.path.dirname(os.path.dirname(__file__))
+        body_path = os.path.join(root, "web", "body.html")
+        css_path = os.path.join(root, "web", "style.css")
+
+        with open(body_path, "r", encoding="utf-8") as body_file:
+            body = body_file.read()
+        with open(css_path, "r", encoding="utf-8") as css_file:
+            css = css_file.read()
+
+        for label in ("Soal", "Ujian", "Koreksi", "Nilai", "Beranda", "Akun", "Bayar", "Dosen", "Pantau"):
+            self.assertIn(f"<span>{label}</span>", body)
+        self.assertIn('class="nav-icon"', body)
+        self.assertIn("@media (max-width: 767px)", css)
+        self.assertIn("position: fixed", css)
+        self.assertIn("bottom: 0", css)
+        self.assertIn(".ujian-aktif .portal-sidebar", css)
 
 
 if __name__ == "__main__":

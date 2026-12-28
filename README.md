@@ -124,6 +124,15 @@ Data aplikasi disimpan dalam CSV di folder proyek:
 
 Struktur kolom `jawaban_esai.csv` adalah `token,nim,id_soal,jawaban,bobot,skor,catatan`. Kolom `bobot` menyimpan bobot soal saat ujian dikumpulkan, sehingga perubahan bobot bank soal tidak mengubah batas koreksi lama. Kolom `skor` diisi dosen setelah koreksi; kolom `catatan` berisi masukan koreksi. Baris lama tanpa kolom `bobot` tetap didukung dengan bobot bank soal sebagai fallback.
 
+Dashboard Dosen menyediakan tombol **Upload CSV** pada bagian Bank Soal. Format header yang didukung:
+
+```text
+PG:  jenis,pertanyaan,opsi_a,opsi_b,opsi_c,opsi_d,kunci,bobot
+ESAI: jenis,pertanyaan,kunci,bobot
+```
+
+Alias header juga dapat dipakai, misalnya `question`, `weight`, `pilihan_a`, atau `rubrik`. Untuk soal PG, semua opsi dan kunci A–D wajib diisi. Nilai bobot harus 1–100. Pertanyaan yang sama milik dosen tersebut tidak diimpor ulang.
+
 Berkas tambahan seperti `pin_mahasiswa.csv`, `pin_admin.csv`, dan `sesi_ujian.csv` dapat dibuat untuk menyimpan hash PIN atau sesi ujian. Jangan menghapus atau mengedit berkas data saat aplikasi sedang digunakan. Buat salinan cadangan sebelum melakukan perubahan manual.
 
 ## Akun awal dan keamanan

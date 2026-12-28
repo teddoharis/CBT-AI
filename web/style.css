@@ -90,11 +90,11 @@ body {
   margin: 0;
   padding: 0;
   background-color: var(--bg);
-  background-image: linear-gradient(135deg, var(--bg-grad-start) 0%, var(--bg-grad-mid) 48%, var(--bg-grad-end) 100%);
+  background-image: none;
   background-attachment: fixed;
   color: var(--ink);
   font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
@@ -460,6 +460,30 @@ body {
   white-space: normal;
 }
 
+.portal-nav .nav-icon {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.portal-nav .tab-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.portal-nav .tab-btn.active {
+  position: relative;
+  border-left: 4px solid var(--gold);
+  background: var(--gold-soft);
+  color: var(--gold-dark);
+}
+
 .portal-sidebar-footer {
   display: grid;
   gap: 12px;
@@ -515,6 +539,10 @@ body {
 
 .portal-logout {
   width: 100%;
+}
+
+.portal-mobile-header {
+  display: none;
 }
 
 .portal-content {
@@ -1210,6 +1238,69 @@ tr:last-child td {
   margin: 24px auto;
 }
 
+.field-help {
+  display: block;
+  margin-top: 6px;
+  color: var(--ink-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.mhs-progress-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mhs-progress-steps li {
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink-muted);
+}
+
+.mhs-progress-steps li > span {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-soft);
+  font-weight: 700;
+}
+
+.mhs-progress-steps li strong {
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.mhs-progress-steps li.done {
+  border-color: var(--ok-ink);
+  color: var(--ok-ink);
+  background: var(--ok-bg);
+}
+
+.mhs-progress-steps li.active {
+  border: 2px solid var(--gold);
+  color: var(--ink);
+  background: var(--gold-soft);
+  box-shadow: 0 0 0 3px var(--gold-ring);
+}
+
+.login-uppercase {
+  text-transform: uppercase;
+}
+
 .hint-box {
   margin-top: 16px;
   padding: 12px 14px;
@@ -1301,6 +1392,92 @@ tr:last-child td {
   font-size: 14px;
 }
 
+@media (max-width: 767px) {
+  .portal-layout {
+    display: block;
+  }
+  .portal-sidebar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 40;
+    min-height: 72px;
+    height: calc(72px + env(safe-area-inset-bottom));
+    padding: 6px 8px env(safe-area-inset-bottom);
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+    background: var(--surface);
+    box-shadow: 0 -8px 24px rgba(28, 25, 23, 0.10);
+  }
+  .portal-sidebar-brand,
+  .portal-sidebar-footer {
+    display: none;
+  }
+  .portal-nav {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+    margin: 0;
+  }
+  .portal-nav .tab-btn {
+    flex: 1;
+    min-width: 0;
+    min-height: 60px;
+    padding: 5px 4px;
+    border: 0;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 3px;
+    text-align: center;
+    font-size: 13px;
+  }
+  .portal-nav .tab-btn.active {
+    border-left: 0;
+    border-bottom: 3px solid var(--gold);
+  }
+  .portal-nav .nav-icon {
+    width: 22px;
+    height: 22px;
+  }
+  .portal-mobile-header {
+    min-height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+  }
+  .portal-mobile-user {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .portal-content {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom));
+  }
+  .ujian-aktif .portal-sidebar,
+  .ujian-aktif .portal-mobile-header {
+    display: none !important;
+  }
+  .ujian-aktif .portal-content {
+    padding-bottom: 0;
+  }
+}
+
 @media (max-width: 640px) {
   .topbar-inner {
     display: grid;
@@ -1363,6 +1540,88 @@ tr:last-child td {
 
 /* Perapian tampilan */
 body { background-attachment: fixed; }
+.ujian-aktif .portal-sidebar,
+.ujian-aktif .portal-mobile-header {
+  display: none !important;
+}
+.ujian-aktif .portal-layout {
+  grid-template-columns: minmax(0, 1fr);
+  display: block;
+}
+.field-help,
+.card-subtitle,
+.empty-state,
+.badge,
+.btn,
+.tab-btn,
+.portal-nav .tab-btn,
+.portal-user-name,
+.portal-user-meta,
+.toast,
+.table-wrap,
+.table-wrap th,
+.table-wrap td,
+.quick-fill-label,
+.mhs-progress-steps li strong,
+p,
+small,
+label {
+  font-size: 16px;
+}
+.eyebrow,
+.portal-role-label,
+.metric-label,
+th,
+.exam-timer-label,
+.brand-text span {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 14px;
+}
+.card-title,
+.portal-page-heading h1,
+.role-card h2,
+.hero h1,
+.hero p,
+.card-subtitle,
+.role-card p,
+.field label,
+.field input,
+.field select,
+.field textarea,
+table,
+.empty-state,
+.toast,
+.portal-nav .tab-btn,
+.btn,
+.tab-btn {
+  font-size: 16px;
+}
+.card-subtitle,
+.empty-state,
+.role-card p,
+.portal-page-heading .card-subtitle {
+  color: var(--ink-muted);
+}
+.btn,
+.tab-btn,
+.nav-item-btn {
+  min-height: 44px;
+}
+.btn-sm {
+  min-height: 44px;
+  font-size: 15px;
+}
+.field label {
+  color: var(--ink);
+  font-weight: 700;
+}
+input,
+select,
+textarea {
+  min-height: 44px;
+  font-size: 16px;
+}
 .kaki { text-align: center; padding: 20px; font-size: 13px; color: var(--ink-muted); }
 .legend-dot.doubt, .nav-item-btn.doubt { background: #ea580c !important; border-color: #ea580c !important; color: #fff; }
 .nav-item-btn.doubt * { color: #fff; }
@@ -1448,6 +1707,12 @@ body { background-attachment: fixed; }
 
 @media (max-width: 640px) {
   .brand-text span { display: none; }
+  .mhs-progress-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mhs-progress-steps li {
+    min-height: 64px;
+  }
   .portal-layout {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
@@ -1525,36 +1790,33 @@ body { background-attachment: fixed; }
   }
   .table-wrap {
     position: relative;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
-    scrollbar-color: var(--gold) var(--surface-soft);
+    overflow: visible;
   }
-  #mhs-nilai-table::before,
-  #admin-pembayaran-table::before {
-    content: "Jika kolom terpotong, geser tabel ke samping.";
+  .table-wrap table,
+  .table-wrap tbody,
+  .table-wrap tr,
+  .table-wrap td {
     display: block;
-    padding: 4px 0 8px;
-    color: var(--ink-muted);
-    font-size: 11px;
+    width: 100%;
   }
-  .table-wrap::-webkit-scrollbar {
-    height: 6px;
+  .table-wrap thead {
+    display: none;
   }
-  .table-wrap::-webkit-scrollbar-thumb {
-    background: var(--gold);
-    border-radius: 999px;
-  }
-  .table-wrap th:first-child,
-  .table-wrap td:first-child {
-    position: sticky;
-    left: 0;
-    z-index: 2;
+  .table-wrap tr {
+    margin: 0 0 12px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
     background: var(--surface);
-    box-shadow: 2px 0 4px rgba(28, 25, 23, 0.08);
   }
-  .table-wrap th:first-child {
-    background: var(--surface-soft);
+  .table-wrap td {
+    min-height: 44px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 10px 6px;
+  }
+  .table-wrap td:last-child {
+    border-bottom: 0;
   }
   .modal-backdrop {
     padding: 8px;
@@ -1604,3 +1866,89 @@ body { background-attachment: fixed; }
 .exam-rules-ack input { flex: 0 0 auto; width: auto; margin: 3px 0 0; }
 .exam-rules-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 .exam-rules-actions button:disabled { cursor: not-allowed; opacity: 0.55; }
+
+@media (max-width: 767px) {
+  .portal-layout {
+    display: block;
+  }
+  .portal-sidebar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 40;
+    height: calc(72px + env(safe-area-inset-bottom));
+    min-height: 72px;
+    padding: 6px 8px env(safe-area-inset-bottom);
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+    background: var(--surface);
+    box-shadow: 0 -8px 24px rgba(28, 25, 23, 0.10);
+  }
+  .portal-sidebar-brand,
+  .portal-sidebar-footer {
+    display: none;
+  }
+  .portal-nav {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+    margin: 0;
+  }
+  .portal-nav .tab-btn {
+    flex: 1;
+    min-width: 0;
+    min-height: 60px;
+    padding: 5px 4px;
+    border: 0;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 3px;
+    text-align: center;
+    font-size: 13px;
+  }
+  .portal-nav .tab-btn.active {
+    border-left: 0;
+    border-bottom: 3px solid var(--gold);
+  }
+  .portal-nav .nav-icon {
+    width: 22px;
+    height: 22px;
+  }
+  .portal-mobile-header {
+    min-height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+  }
+  .portal-mobile-user {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .portal-content {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom));
+  }
+  .ujian-aktif .portal-sidebar,
+  .ujian-aktif .portal-mobile-header {
+    display: none !important;
+  }
+  .ujian-aktif .portal-content {
+    padding-bottom: 0;
+  }
+}
