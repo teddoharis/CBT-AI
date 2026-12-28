@@ -1478,6 +1478,60 @@ tr:last-child td {
   }
 }
 
+/* Penyesuaian navigasi untuk mode gelap */
+:root[data-theme="dark"] .portal-sidebar,
+:root[data-theme="dark"] .portal-mobile-header,
+:root[data-theme="dark"] .portal-user-card {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+:root[data-theme="dark"] .portal-sidebar {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+}
+
+:root[data-theme="dark"] .portal-user-card {
+  background: var(--surface-soft);
+}
+
+:root[data-theme="dark"] .portal-nav .tab-btn {
+  color: var(--ink-muted);
+}
+
+:root[data-theme="dark"] .portal-nav .tab-btn:hover {
+  color: var(--ink);
+  background: var(--surface-soft);
+  border-color: var(--border);
+}
+
+:root[data-theme="dark"] .portal-nav .tab-btn.active {
+  color: var(--gold-dark);
+  background: var(--gold-soft);
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold-ring);
+}
+
+:root[data-theme="dark"] .portal-avatar,
+:root[data-theme="dark"] .mhs-progress-steps li.active {
+  color: var(--gold-dark);
+  background: var(--gold-soft);
+  border-color: var(--gold);
+}
+
+@media (max-width: 767px) {
+  :root[data-theme="dark"] .portal-sidebar {
+    border-top-color: var(--border);
+    background: var(--surface);
+    box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.55);
+  }
+
+  :root[data-theme="dark"] .portal-nav .tab-btn.active {
+    border-color: transparent;
+    border-bottom-color: var(--gold-bright);
+    background: var(--gold-soft);
+  }
+}
+
 @media (max-width: 640px) {
   .topbar-inner {
     display: grid;
